@@ -511,4 +511,32 @@ class DocumentoServiceImplTest {
             assertThat(res.get(0).getFormatoMime()).isEqualTo(entry.getValue());
         }
     }
+
+    @Test
+    @DisplayName("subirDocumentos rechaza extensiones permitidas cuyo contenido inicia con cabeceras activas HTML/SVG/Script/XML")
+    void subirDocumentos_extensionPermitidaConCabeceraActiva_lanzaBadRequest() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioAdmin));
+
+        List<MockMultipartFile> archivosPoliglota = List.of(
+                new MockMultipartFile("files", "comprobante.pdf", "application/pdf",
+                        "<script>alert(1)</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new MockMultipartFile("files", "voucher.png", "image/png",
+                        "  \uFEFF<svg onload='alert(1)'></svg>".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new MockMultipartFile("files", "respaldo.pdf", "application/pdf",
+                        "<!doctype html><html><body>xss</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new MockMultipartFile("files", "imagen.jpg", "image/jpeg",
+                        "<html><head></head></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new MockMultipartFile("files", "foto.webp", "image/webp",
+                        "<?xml version=\"1.0\"?><svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        );
+
+        for (MockMultipartFile archivo : archivosPoliglota) {
+            assertThatThrownBy(() -> documentoService.subirDocumentos(
+                    List.of(archivo), CategoriaDocumento.GENERAL, "Test", EntidadDocumento.GENERAL, null, 1))
+                    .isInstanceOf(BadRequestException.class);
+        }
+
+        verify(storageService, never()).store(any(), anyString());
+        verify(documentoRepository, never()).save(any());
+    }
 }

@@ -136,6 +136,7 @@ class PortalServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        portalService.setDocumentoService(null);
         portalService.setExpedienteEventoRepository(expedienteEventoRepository);
         portalService.setCatalogoResolucionService(catalogoResolucionService);
         portalService.setAuditoriaService(auditoriaService);
@@ -849,6 +850,119 @@ class PortalServiceImplTest {
         assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoCot, 50))
                 .isInstanceOf(AccessDeniedException.class);
         verify(cotizacionPagoRepository, never()).save(any());
+
+        expPropio.setCotizacion(cotPropia);
+        when(expedienteRepository.findById(10)).thenReturn(Optional.of(expPropio));
+
+        PortalRegistroVoucherDTO dtoExp = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("EXPEDIENTE")
+                .idReferencia(10)
+                .montoAbonado(new BigDecimal("1000.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-IDOR-3")
+                .fechaOperacion(LocalDate.now())
+                .idDocumentoComprobante(88)
+                .build();
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoExp, 50))
+                .isInstanceOf(AccessDeniedException.class);
+
+        PortalRegistroVoucherDTO dtoExpHeredado = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("EXPEDIENTE_HEREDADO")
+                .idReferencia(10)
+                .montoAbonado(new BigDecimal("1000.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-IDOR-4")
+                .fechaOperacion(LocalDate.now())
+                .idDocumentoComprobante(88)
+                .build();
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoExpHeredado, 50))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(cotizacionPagoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago con IDocumentoService inyectado delega validarPropiedadDocumentoCliente")
+    void registrarVoucherPago_conDocumentoServiceInyectado_delegaValidacionPropiedad() {
+        IDocumentoService mockDocumentoService = mock(IDocumentoService.class);
+        portalService.setDocumentoService(mockDocumentoService);
+
+        try {
+            Cotizacion cotPropia = Cotizacion.builder()
+                    .idCotizacion(16)
+                    .codigoCotizacion("COT-16")
+                    .cliente(cliente)
+                    .totalCotizado(new BigDecimal("1000.00"))
+                    .totalAbonado(BigDecimal.ZERO)
+                    .saldoPendiente(new BigDecimal("1000.00"))
+                    .estadoPago("SIN_PAGO")
+                    .build();
+
+            DocumentoAdjunto docSinClienteDirecto = DocumentoAdjunto.builder()
+                    .idDocumento(56)
+                    .nombreOriginal("voucher-pago.pdf")
+                    .activo(true)
+                    .build();
+
+            DocumentoAdjunto docAjeno = DocumentoAdjunto.builder()
+                    .idDocumento(89)
+                    .nombreOriginal("ajeno.pdf")
+                    .activo(true)
+                    .build();
+
+            String prefix = "PAG-COT-" + LocalDate.now().getYear() + "-";
+            when(cotizacionRepository.findById(16)).thenReturn(Optional.of(cotPropia));
+            when(documentoRepository.findByIdDocumentoAndActivoTrue(56)).thenReturn(Optional.of(docSinClienteDirecto));
+            when(documentoRepository.findByIdDocumentoAndActivoTrue(89)).thenReturn(Optional.of(docAjeno));
+            when(cotizacionPagoRepository.findUltimoPagoPorPrefijo(prefix)).thenReturn(Optional.empty());
+            when(cotizacionPagoRepository.count()).thenReturn(0L);
+            when(cotizacionPagoRepository.existsByCodigoPago(prefix + "0001")).thenReturn(false);
+            when(usuarioRepository.findFirstByOrderByIdUsuarioAsc()).thenReturn(Optional.of(Usuario.builder().idUsuario(1).build()));
+            when(cotizacionPagoRepository.save(any(CotizacionPago.class))).thenAnswer(inv -> {
+                CotizacionPago p = inv.getArgument(0);
+                p.setIdPago(401);
+                return p;
+            });
+
+            PortalRegistroVoucherDTO dtoPermitido = PortalRegistroVoucherDTO.builder()
+                    .tipoObligacion("ANTICIPO_COTIZACION")
+                    .idReferencia(16)
+                    .montoAbonado(new BigDecimal("1000.00"))
+                    .metodoPago("TRANSFERENCIA")
+                    .bancoDestino("BCP")
+                    .numeroOperacion("OP-DEL-1")
+                    .fechaOperacion(LocalDate.now())
+                    .idDocumentoComprobante(56)
+                    .build();
+
+            PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dtoPermitido, 50);
+            assertThat(res.getIdPago()).isEqualTo(401);
+            verify(mockDocumentoService).validarPropiedadDocumentoCliente(10, docSinClienteDirecto);
+
+            doThrow(new AccessDeniedException("Documento ajeno"))
+                    .when(mockDocumentoService).validarPropiedadDocumentoCliente(10, docAjeno);
+
+            PortalRegistroVoucherDTO dtoRechazado = PortalRegistroVoucherDTO.builder()
+                    .tipoObligacion("ANTICIPO_COTIZACION")
+                    .idReferencia(16)
+                    .montoAbonado(new BigDecimal("1000.00"))
+                    .metodoPago("TRANSFERENCIA")
+                    .bancoDestino("BCP")
+                    .numeroOperacion("OP-DEL-2")
+                    .fechaOperacion(LocalDate.now())
+                    .idDocumentoComprobante(89)
+                    .build();
+
+            assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoRechazado, 50))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(mockDocumentoService).validarPropiedadDocumentoCliente(10, docAjeno);
+            verify(cotizacionPagoRepository, times(1)).save(any());
+        } finally {
+            portalService.setDocumentoService(null);
+        }
     }
 
     @Test

@@ -55,8 +55,8 @@
 
     <!-- Niveles de Log por Paquetes del Sistema SGA -->
     <logger name="pe.sga" level="INFO" />
-    <logger name="pe.sga.service.impl.LocalStorageServiceImpl" level="DEBUG" />
-    <logger name="pe.sga.controller.DocumentoController" level="DEBUG" />
+    <logger name="pe.sga.service.impl.LocalStorageServiceImpl" level="INFO" />
+    <logger name="pe.sga.controller.DocumentoController" level="INFO" />
     <logger name="org.springframework.web" level="INFO" />
     <logger name="org.hibernate.SQL" level="WARN" />
 

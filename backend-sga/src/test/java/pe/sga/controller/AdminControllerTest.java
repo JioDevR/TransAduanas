@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -274,6 +276,20 @@ class AdminControllerTest {
             assertEquals("NO_VERIFICADA", data.get("dbStatus"));
             assertEquals(0L, data.get("dbLatenciaMs"));
             assertEquals("SGA Backend API", data.get("app"));
+            assertEquals("0.5.5", data.get("version"));
+        }
+
+        @Test
+        @DisplayName("checkHealth con BuildProperties retorna versión dinámica")
+        void checkHealthConBuildProperties() {
+            Properties props = new Properties();
+            props.setProperty("version", "0.5.5-build");
+            healthController.setBuildProperties(new BuildProperties(props));
+
+            ResponseEntity<ApiResponseDTO<Map<String, Object>>> response = healthController.checkHealth();
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertEquals("0.5.5-build", response.getBody().getData().get("version"));
         }
 
         @Test

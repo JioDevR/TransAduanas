@@ -2,7 +2,9 @@ package pe.sga.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,13 @@ public class AdminSistemaServiceImpl implements IAdminSistemaService {
     @Value("${app.storage.upload-dir:./uploads/documentos}")
     private String uploadDir;
 
+    private BuildProperties buildProperties;
+
+    @Autowired(required = false)
+    public void setBuildProperties(BuildProperties buildProperties) {
+        this.buildProperties = buildProperties;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public AdminSistemaEstadoDTO obtenerEstadoSistema() {
@@ -85,13 +94,17 @@ public class AdminSistemaServiceImpl implements IAdminSistemaService {
 
         long docsBd = 0;
         try {
-            docsBd = documentoRepository.findByActivoTrueOrderByFechaCreacionDesc().size();
+            docsBd = documentoRepository.countByActivoTrue();
         } catch (Exception ignored) {
         }
 
         String[] perfiles = environment.getActiveProfiles();
         String perfilActivo = perfiles.length > 0 ? String.join(", ", perfiles) : "default";
-        String appVersion = Optional.ofNullable(getClass().getPackage().getImplementationVersion()).orElse("0.5.1");
+        String appVersion = Optional.ofNullable(buildProperties)
+                .map(BuildProperties::getVersion)
+                .filter(v -> !v.isBlank())
+                .or(() -> Optional.ofNullable(getClass().getPackage().getImplementationVersion()))
+                .orElse("0.5.5");
 
         return AdminSistemaEstadoDTO.builder()
                 .appNombre(environment.getProperty("spring.application.name", "sga-backend"))

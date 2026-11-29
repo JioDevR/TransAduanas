@@ -12,6 +12,8 @@ public interface IDocumentoAdjuntoRepository extends JpaRepository<DocumentoAdju
 
     List<DocumentoAdjunto> findByActivoTrueOrderByFechaCreacionDesc();
 
+    long countByActivoTrue();
+
     List<DocumentoAdjunto> findByCotizacionIdCotizacionAndActivoTrueOrderByFechaCreacionDesc(Integer idCotizacion);
 
     List<DocumentoAdjunto> findByExpedienteIdExpedienteAndActivoTrueOrderByFechaCreacionDesc(Integer idExpediente);

@@ -260,6 +260,33 @@ class ClienteServiceImplTest {
     }
 
     @Test
+    @DisplayName("crear con estadoCliente nulo y esProspecto false asigna estado CLIENTE")
+    void crear_estadoClienteNuloYEsProspectoFalse_asignaEstadoCliente() {
+        ClienteRequestDTO dto = ClienteRequestDTO.builder()
+                .numeroDocumento("20666777888")
+                .razonSocial("Corporación Aduanera S.A.")
+                .correoContacto("corp@aduanera.pe")
+                .estadoCliente(null)
+                .esProspecto(false)
+                .build();
+
+        when(clienteRepository.existsByNumeroDocumento("20666777888")).thenReturn(false);
+        when(clienteRepository.save(any(Cliente.class))).thenAnswer(inv -> {
+            Cliente saved = inv.getArgument(0);
+            saved.setIdCliente(11);
+            return saved;
+        });
+
+        ClienteResponseDTO resultado = clienteService.crear(dto);
+
+        ArgumentCaptor<Cliente> captor = ArgumentCaptor.forClass(Cliente.class);
+        verify(clienteRepository).save(captor.capture());
+        assertThat(captor.getValue().getEstadoCliente()).isEqualTo("CLIENTE");
+        assertThat(resultado.getEstadoCliente()).isEqualTo("CLIENTE");
+        assertThat(resultado.getEsProspecto()).isFalse();
+    }
+
+    @Test
     @DisplayName("crear con número de documento duplicado lanza BadRequestException")
     void crear_numeroDocumentoDuplicado_lanzaBadRequestException() {
         ClienteRequestDTO dto = ClienteRequestDTO.builder()

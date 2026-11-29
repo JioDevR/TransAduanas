@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.core.env.Environment;
 import org.springframework.test.util.ReflectionTestUtils;
 import pe.sga.dto.response.AdminAlmacenamientoDTO;
@@ -41,6 +42,7 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,8 +106,7 @@ class AdminSistemaServiceImplTest {
         Files.createDirectories(subDir);
         Files.writeString(subDir.resolve("doc1.pdf"), "contenido-pdf");
 
-        when(documentoRepository.findByActivoTrueOrderByFechaCreacionDesc())
-                .thenReturn(List.of(DocumentoAdjunto.builder().idDocumento(1).build()));
+        when(documentoRepository.countByActivoTrue()).thenReturn(1L);
         when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
         when(environment.getProperty("spring.application.name", "sga-backend")).thenReturn("sga-backend");
 
@@ -116,10 +117,30 @@ class AdminSistemaServiceImplTest {
         assertEquals("8.0.36", estado.getBdVersion());
         assertTrue(estado.getBdLatenciaMs() >= 1);
         assertEquals("prod", estado.getPerfilActivo());
+        assertEquals("0.5.5", estado.getAppVersion());
         assertTrue(estado.isStorageDisponible());
         assertEquals(1, estado.getStorageArchivosDisco());
         assertTrue(estado.getStorageTamanoBytes() > 0);
         assertEquals(1, estado.getStorageDocumentosRegistradosBd());
+        verify(documentoRepository).countByActivoTrue();
+        verify(documentoRepository, never()).findByActivoTrueOrderByFechaCreacionDesc();
+    }
+
+    @Test
+    @DisplayName("obtenerEstadoSistema usa BuildProperties cuando está disponible")
+    void obtenerEstadoSistema_conBuildProperties_retornaVersionDinamica() throws Exception {
+        mockConexionBdExitosa();
+        when(documentoRepository.countByActivoTrue()).thenReturn(0L);
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"staging"});
+        when(environment.getProperty("spring.application.name", "sga-backend")).thenReturn("sga-backend");
+
+        Properties props = new Properties();
+        props.setProperty("version", "0.5.5-rc1");
+        adminSistemaService.setBuildProperties(new BuildProperties(props));
+
+        AdminSistemaEstadoDTO estado = adminSistemaService.obtenerEstadoSistema();
+
+        assertEquals("0.5.5-rc1", estado.getAppVersion());
     }
 
     @Test
@@ -127,7 +148,7 @@ class AdminSistemaServiceImplTest {
     void obtenerEstadoSistema_errorBdYStorageInexistente_retornaDegradadoSinExcepcion() throws Exception {
         ReflectionTestUtils.setField(adminSistemaService, "uploadDir", tempDir.resolve("no-existe").toString());
         when(dataSource.getConnection()).thenThrow(new SQLException("Connection refused"));
-        when(documentoRepository.findByActivoTrueOrderByFechaCreacionDesc())
+        when(documentoRepository.countByActivoTrue())
                 .thenThrow(new RuntimeException("BD caída"));
         when(environment.getActiveProfiles()).thenReturn(new String[0]);
         when(environment.getProperty("spring.application.name", "sga-backend")).thenReturn("sga-backend");
@@ -147,7 +168,7 @@ class AdminSistemaServiceImplTest {
     @DisplayName("obtenerDashboard consolida usuarios internos, portal B2B y auditoría acotando días")
     void obtenerDashboard_conDatosYModuloFiltro_retornaResumenConsolidado() throws Exception {
         mockConexionBdExitosa();
-        when(documentoRepository.findByActivoTrueOrderByFechaCreacionDesc()).thenReturn(List.of());
+        when(documentoRepository.countByActivoTrue()).thenReturn(0L);
         when(environment.getActiveProfiles()).thenReturn(new String[]{"dev"});
         when(environment.getProperty("spring.application.name", "sga-backend")).thenReturn("sga-backend");
 

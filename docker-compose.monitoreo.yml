@@ -8,7 +8,8 @@
 services:
   sga-backend:
     environment:
-      SPRING_PROFILES_ACTIVE: monitoreo
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-staging,monitoreo}
+      APP_DATA_INITIALIZER_ENABLED: ${APP_DATA_INITIALIZER_ENABLED:-false}
       # Escucha solo en la red interna de Docker; el puerto 9086 NO se publica al host.
       MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
 
@@ -23,7 +24,6 @@ services:
     depends_on:
       - app-sga
       - app-b2b
-      - app-landing
 
   prometheus:
     image: docker.io/prom/prometheus:${PROMETHEUS_VERSION:-v3.13.5}

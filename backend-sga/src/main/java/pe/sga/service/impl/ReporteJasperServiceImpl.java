@@ -4,6 +4,7 @@ import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -75,6 +77,7 @@ public class ReporteJasperServiceImpl implements IReporteJasperService {
 
     private AuditoriaEventoRepository auditoriaRepository;
     private IAdminSistemaService adminSistemaService;
+    private BuildProperties buildProperties;
 
     @Autowired(required = false)
     public void setAuditoriaRepository(AuditoriaEventoRepository auditoriaRepository) {
@@ -84,6 +87,11 @@ public class ReporteJasperServiceImpl implements IReporteJasperService {
     @Autowired(required = false)
     public void setAdminSistemaService(IAdminSistemaService adminSistemaService) {
         this.adminSistemaService = adminSistemaService;
+    }
+
+    @Autowired(required = false)
+    public void setBuildProperties(BuildProperties buildProperties) {
+        this.buildProperties = buildProperties;
     }
 
     // =========================================================================
@@ -306,7 +314,11 @@ public class ReporteJasperServiceImpl implements IReporteJasperService {
         variables.put("jvmDetalle", sistema.getJvmHeapUsadoMb() + " MB / " + sistema.getJvmHeapMaximoMb() + " MB");
         variables.put("jvmPorcentaje", sistema.getJvmHeapPorcentaje());
         variables.put("runtimeDetalle", "Java " + defaultIfBlank(sistema.getJavaVersion(), "21") + " · " + defaultIfBlank(sistema.getOsNombre(), "Linux"));
-        variables.put("appVersionTexto", "v" + defaultIfBlank(sistema.getAppVersion(), "0.5.1") + " (" + defaultIfBlank(sistema.getPerfilActivo(), "default") + ")");
+        String fallbackVersion = Optional.ofNullable(buildProperties)
+                .map(BuildProperties::getVersion)
+                .filter(v -> !v.isBlank())
+                .orElse("0.5.5");
+        variables.put("appVersionTexto", "v" + defaultIfBlank(sistema.getAppVersion(), fallbackVersion) + " (" + defaultIfBlank(sistema.getPerfilActivo(), "default") + ")");
         variables.put("discoDetalle", storage.getDiscoUsadoMb() + " MB usados de " + storage.getDiscoTotalMb() + " MB (" + storage.getDiscoLibreMb() + " MB libres)");
         variables.put("storageTamanoTexto", formatBytesSimple(storage.getStorageTamanoBytes()));
 

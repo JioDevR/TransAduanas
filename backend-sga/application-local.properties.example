@@ -15,6 +15,9 @@ spring.datasource.password=tu_contraseña_aqui
 # Puerto de ejecución del backend (por defecto: 8085)
 # server.port=8085
 
+# Clave secreta JWT obligatoria para desarrollo local (mínimo 32 caracteres)
+jwt.secret=cambia_esta_clave_secreta_local_de_al_menos_32_caracteres
+
 # Parámetros opcionales de desarrollo / depuración
 # spring.jpa.show-sql=true
 # spring.jpa.properties.hibernate.format_sql=true

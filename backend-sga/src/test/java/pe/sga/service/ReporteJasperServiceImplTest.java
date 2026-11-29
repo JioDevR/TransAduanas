@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -44,6 +45,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -421,6 +423,12 @@ class ReporteJasperServiceImplTest {
         service.setAuditoriaRepository(null);
         service.setAdminSistemaService(null);
         assertValidPdf(service.exportarAuditoriaTiPdf(null, null, null, null, null));
+        assertValidPdf(service.exportarSistemaTiPdf(0));
+
+        // Con BuildProperties inyectado
+        Properties buildProps = new Properties();
+        buildProps.setProperty("version", "0.5.5-test");
+        service.setBuildProperties(new BuildProperties(buildProps));
         assertValidPdf(service.exportarSistemaTiPdf(0));
     }
 

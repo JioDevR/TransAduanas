@@ -411,6 +411,39 @@ class CotizacionServiceImplTest {
     }
 
     @Test
+    @DisplayName("crear como AGENTE_COMERCIAL enviando estado APROBADA fuerza PENDIENTE y no formaliza cliente")
+    void crear_agenteComercialIntentaCrearAprobada_fuerzaEstadoPendienteONoFormaliza() {
+        CotizacionRequestDTO dto = CotizacionRequestDTO.builder()
+                .idCliente(1)
+                .regimenAduanero("IMPORTACION_DEFINITIVA")
+                .servicioTransporte(false)
+                .valorFob(new BigDecimal("1000.00"))
+                .montoFleteEstimado(new BigDecimal("200.00"))
+                .montoHonorariosEstimado(new BigDecimal("300.00"))
+                .totalCotizado(new BigDecimal("1000.00"))
+                .estado(EstadoCotizacion.APROBADA)
+                .build();
+
+        String expectedCode = String.format("COT-%d-0001", LocalDate.now().getYear());
+        when(clienteRepository.findById(1)).thenReturn(Optional.of(prospecto));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(comercial1));
+        when(cotizacionRepository.count()).thenReturn(0L);
+        when(cotizacionRepository.existsByCodigoCotizacion(expectedCode)).thenReturn(false);
+        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(inv -> {
+            Cotizacion c = inv.getArgument(0);
+            c.setIdCotizacion(702);
+            return c;
+        });
+
+        CotizacionResponseDTO resultado = cotizacionService.crear(dto, comercial1);
+
+        assertThat(resultado.getEstado()).isEqualTo(EstadoCotizacion.PENDIENTE);
+        verify(clienteRepository, never()).save(any());
+        verify(usuarioClienteRepository, never()).save(any());
+        verify(notificacionClienteRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("actualizar reclama cotización sin asignar y cambia estado OBSERVADA a PENDIENTE")
     void actualizar_cotizacionObservadaSinAsignar_reclamaYReingresaAPendiente() {
         Cotizacion sinAsignarObservada = Cotizacion.builder()
@@ -602,6 +635,25 @@ class CotizacionServiceImplTest {
     }
 
     @Test
+    @DisplayName("revisarTecnicamente sobre cotización ANULADA lanza BadRequestException")
+    void revisarTecnicamente_cotizacionAnulada_lanzaBadRequest() {
+        Cotizacion cotAnulada = Cotizacion.builder()
+                .idCotizacion(83)
+                .usuarioComercial(comercial1)
+                .totalCotizado(new BigDecimal("1500.00"))
+                .estado(EstadoCotizacion.ANULADA)
+                .build();
+
+        when(cotizacionRepository.findById(83)).thenReturn(Optional.of(cotAnulada));
+        lenient().when(usuarioRepository.findById(40)).thenReturn(Optional.of(revisorAduanero));
+
+        assertThatThrownBy(() -> cotizacionService.revisarTecnicamente(83,
+                CotizacionRevisionDTO.builder().idAgenteRevisor(40).estado(EstadoCotizacion.APROBADA).build()))
+                .isInstanceOf(BadRequestException.class);
+        verify(cotizacionRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("enviarAGestionAduanera cambia PENDIENTE con monto válido a EN_REVISION")
     void enviarAGestionAduanera_pendienteConTotalPositivo_cambiaAEnRevision() {
         Cotizacion cot = Cotizacion.builder()
@@ -654,6 +706,7 @@ class CotizacionServiceImplTest {
                 .idCotizacion(95)
                 .codigoCotizacion("COT-2026-0095")
                 .cliente(clienteFormal)
+                .usuarioComercial(comercial1)
                 .totalCotizado(new BigDecimal("1200.00"))
                 .estado(EstadoCotizacion.EN_REVISION)
                 .build();
@@ -669,6 +722,58 @@ class CotizacionServiceImplTest {
         ArgumentCaptor<NotificacionCliente> notifCaptor = ArgumentCaptor.forClass(NotificacionCliente.class);
         verify(notificacionClienteRepository).save(notifCaptor.capture());
         assertThat(notifCaptor.getValue().getTipo()).isEqualTo("COTIZACION_APROBADA");
+    }
+
+    @Test
+    @DisplayName("cambiarEstado sobre cotización ANULADA lanza BadRequestException")
+    void cambiarEstado_cotizacionAnulada_lanzaBadRequest() {
+        Cotizacion cotAnulada = Cotizacion.builder()
+                .idCotizacion(96)
+                .usuarioComercial(comercial1)
+                .totalCotizado(new BigDecimal("1500.00"))
+                .estado(EstadoCotizacion.ANULADA)
+                .build();
+
+        when(cotizacionRepository.findById(96)).thenReturn(Optional.of(cotAnulada));
+
+        assertThatThrownBy(() -> cotizacionService.cambiarEstado(96, EstadoCotizacion.APROBADA, null))
+                .isInstanceOf(BadRequestException.class);
+        verify(cotizacionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("cambiarEstado a APROBADA sin asesor o con total nulo/cero lanza BadRequestException")
+    void cambiarEstado_aprobarSinTotalOMontoCero_lanzaBadRequest() {
+        Cotizacion sinComercial = Cotizacion.builder()
+                .idCotizacion(97)
+                .usuarioComercial(null)
+                .totalCotizado(new BigDecimal("1000.00"))
+                .estado(EstadoCotizacion.EN_REVISION)
+                .build();
+        Cotizacion sinTotal = Cotizacion.builder()
+                .idCotizacion(98)
+                .usuarioComercial(comercial1)
+                .totalCotizado(null)
+                .estado(EstadoCotizacion.EN_REVISION)
+                .build();
+        Cotizacion montoCero = Cotizacion.builder()
+                .idCotizacion(99)
+                .usuarioComercial(comercial1)
+                .totalCotizado(BigDecimal.ZERO)
+                .estado(EstadoCotizacion.EN_REVISION)
+                .build();
+
+        when(cotizacionRepository.findById(97)).thenReturn(Optional.of(sinComercial));
+        when(cotizacionRepository.findById(98)).thenReturn(Optional.of(sinTotal));
+        when(cotizacionRepository.findById(99)).thenReturn(Optional.of(montoCero));
+
+        assertThatThrownBy(() -> cotizacionService.cambiarEstado(97, EstadoCotizacion.APROBADA, null))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> cotizacionService.cambiarEstado(98, EstadoCotizacion.APROBADA, null))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> cotizacionService.cambiarEstado(99, EstadoCotizacion.APROBADA, null))
+                .isInstanceOf(BadRequestException.class);
+        verify(cotizacionRepository, never()).save(any());
     }
 
     @Test
@@ -690,6 +795,25 @@ class CotizacionServiceImplTest {
         CotizacionResponseDTO res = cotizacionService.asignarAsesor(110, null, comercial1);
 
         assertThat(res.getIdUsuarioComercial()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("asignarAsesor cuando AGENTE_COMERCIAL reclama cotización registra auditoría")
+    void asignarAsesor_agenteComercialReclama_registraAuditoria() {
+        Cotizacion asignada = Cotizacion.builder()
+                .idCotizacion(112)
+                .codigoCotizacion("COT-2026-0112")
+                .cliente(prospecto)
+                .usuarioComercial(comercial1)
+                .build();
+
+        when(cotizacionRepository.asignarSiSinAsignar(112, comercial1)).thenReturn(1);
+        when(cotizacionRepository.findById(112)).thenReturn(Optional.of(asignada));
+
+        cotizacionService.asignarAsesor(112, null, comercial1);
+
+        verify(auditoriaService).registrar(eq("COMERCIAL"), eq("ASIGNAR_COTIZACION"), eq("COTIZACION"),
+                eq("112"), anyString(), eq("EXITO"));
     }
 
     @Test

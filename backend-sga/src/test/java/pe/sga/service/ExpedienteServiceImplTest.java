@@ -717,4 +717,49 @@ class ExpedienteServiceImplTest {
         assertThat(captor.getValue().getEstadoExpediente()).isEqualTo(EstadoExpediente.ANULADO);
         assertThat(captor.getValue().getFechaCierre()).isNotNull();
     }
+
+    @Test
+    @DisplayName("operaciones de canal, levante y cierre por canal rechazan expedientes CERRADO o ANULADO")
+    void operacionesOperativas_expedienteCerradoOAnulado_lanzanBadRequest() {
+        for (EstadoExpediente estadoBloqueado : List.of(EstadoExpediente.CERRADO, EstadoExpediente.ANULADO)) {
+            Expediente expCanal = crearExpedienteBase(estadoBloqueado, CanalSunat.PENDIENTE);
+            expCanal.setFechaArriboAduana(LocalDateTime.now());
+            when(expedienteRepository.findById(50)).thenReturn(Optional.of(expCanal));
+
+            assertThatThrownBy(() -> service.asignarCanal(50, ExpedienteCanalDTO.builder()
+                    .numeroDam("DAM-BLOCK-01")
+                    .canalSunat(CanalSunat.VERDE)
+                    .build()))
+                    .isInstanceOf(BadRequestException.class);
+
+            Expediente expNaranja = crearExpedienteBase(estadoBloqueado, CanalSunat.NARANJA);
+            expNaranja.setNumeroDam("DAM-NAR-BLOCK");
+            when(expedienteRepository.findById(51)).thenReturn(Optional.of(expNaranja));
+
+            assertThatThrownBy(() -> service.autorizarLevante(51, new ExpedienteLevanteDTO()))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> service.enviarDocumentosSunatSimulado(51, new ExpedienteSunatSimuladoDTO(), "Agente"))
+                    .isInstanceOf(BadRequestException.class);
+
+            Expediente expRojo = crearExpedienteBase(estadoBloqueado, CanalSunat.ROJO);
+            expRojo.setNumeroDam("DAM-ROJ-BLOCK");
+            when(expedienteRepository.findById(52)).thenReturn(Optional.of(expRojo));
+
+            assertThatThrownBy(() -> service.solicitarCuadrillaYCitaRojo(52, ExpedienteCuadrillaCitaDTO.builder()
+                    .cuadrillaDetalle("Cuadrilla 1")
+                    .fechaCitaInspeccion(LocalDateTime.now().plusDays(1))
+                    .build(), "Agente"))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> service.finalizarRevisionRojo(52, new ExpedienteLevanteDTO(), "Agente"))
+                    .isInstanceOf(BadRequestException.class);
+
+            Expediente expVerde = crearExpedienteBase(estadoBloqueado, CanalSunat.VERDE);
+            expVerde.setNumeroDam("DAM-VER-BLOCK");
+            when(expedienteRepository.findById(53)).thenReturn(Optional.of(expVerde));
+
+            assertThatThrownBy(() -> service.marcarEntregadoAlmacenVerde(53, "Obs", "Agente"))
+                    .isInstanceOf(BadRequestException.class);
+        }
+        verify(expedienteRepository, never()).save(any());
+    }
 }

@@ -253,6 +253,20 @@ class ControlAlmacenServiceImplTest {
     }
 
     @Test
+    @DisplayName("autorizarSalida sobre registro ANULADO o DESPACHADO lanza BadRequestException")
+    void autorizarSalida_registroAnuladoODespachado_lanzaBadRequest() {
+        LocalDateTime ahora = LocalDateTime.now();
+        when(controlAlmacenRepository.findById(1)).thenReturn(Optional.of(crearControl(1, "DESPACHADO", ahora, LocalDate.now())));
+        when(controlAlmacenRepository.findById(2)).thenReturn(Optional.of(crearControl(2, "ANULADO", ahora, LocalDate.now())));
+
+        assertThatThrownBy(() -> service.autorizarSalida(1, new ControlAlmacenSalidaDTO()))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.autorizarSalida(2, new ControlAlmacenSalidaDTO()))
+                .isInstanceOf(BadRequestException.class);
+        verify(controlAlmacenRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("anular marca estadoAlmacen como ANULADO y audita")
     void anular_existente_marcaAnulado() {
         ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", LocalDateTime.now(), LocalDate.now().plusDays(10));

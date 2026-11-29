@@ -125,15 +125,19 @@ public class ControlAlmacenServiceImpl implements IControlAlmacenService {
         return mapToResponse(guardado);
     }
 
+    private void validarRegistroEditable(ControlAlmacen ca, String accion) {
+        if ("ANULADO".equalsIgnoreCase(ca.getEstadoAlmacen()) || "DESPACHADO".equalsIgnoreCase(ca.getEstadoAlmacen())) {
+            throw new BadRequestException("No se puede " + accion + " un registro de almacén en estado: " + ca.getEstadoAlmacen());
+        }
+    }
+
     @Override
     @Transactional
     public ControlAlmacenResponseDTO actualizar(Integer idControlAlmacen, ControlAlmacenRequestDTO dto) {
         ControlAlmacen ca = controlAlmacenRepository.findById(idControlAlmacen)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de almacén no encontrado con ID: " + idControlAlmacen));
 
-        if (ca.getEstadoAlmacen().equalsIgnoreCase("ANULADO") || ca.getEstadoAlmacen().equalsIgnoreCase("DESPACHADO")) {
-            throw new BadRequestException("No se puede editar un registro de almacén en estado: " + ca.getEstadoAlmacen());
-        }
+        validarRegistroEditable(ca, "editar");
 
         if (dto.getDepositoTemporal() != null) ca.setDepositoTemporal(dto.getDepositoTemporal().trim());
         if (dto.getUbicacionBahia() != null) ca.setUbicacionBahia(dto.getUbicacionBahia().trim());
@@ -161,6 +165,8 @@ public class ControlAlmacenServiceImpl implements IControlAlmacenService {
     public ControlAlmacenResponseDTO autorizarSalida(Integer idControlAlmacen, ControlAlmacenSalidaDTO dto) {
         ControlAlmacen ca = controlAlmacenRepository.findById(idControlAlmacen)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de almacén no encontrado con ID: " + idControlAlmacen));
+
+        validarRegistroEditable(ca, "autorizar salida de");
 
         ca.setAutorizadoMovimiento(true);
         ca.setFechaSalida(dto.getFechaSalida() != null ? dto.getFechaSalida() : LocalDateTime.now());

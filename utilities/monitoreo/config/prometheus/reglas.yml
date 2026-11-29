@@ -44,7 +44,7 @@ groups:
           severity: critical
         annotations:
           summary: Pagina o API no responde correctamente
-          description: El sondeo Blackbox Exporter fallo para una SPA (5173/5174/5180) o la API publica.
+          description: El sondeo Blackbox Exporter fallo para una SPA (5174/5180) o la API publica.
 
       - alert: SondeoHTTPNoDisponible
         expr: up{job="transaduanas-http"} == 0

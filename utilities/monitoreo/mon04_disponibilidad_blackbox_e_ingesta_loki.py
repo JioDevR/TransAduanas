@@ -2,7 +2,7 @@
 """MON-04 — Disponibilidad HTTP (Blackbox Exporter) e ingesta de logs (Loki + Alloy).
 
 Valida:
-1. Sondeos Blackbox Exporter en Prometheus (probe_success == 1) para app-landing, app-b2b,
+1. Sondeos Blackbox Exporter en Prometheus (probe_success == 1) para app-b2b,
    app-sga y /api/v1/catalogos/puertos.
 2. Estado UP de Alloy y Loki en Prometheus.
 3. Ingesta activa de líneas recientes en Loki ({job="transaduanas-logs"}).

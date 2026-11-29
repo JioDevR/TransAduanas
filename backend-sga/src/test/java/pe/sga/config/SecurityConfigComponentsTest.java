@@ -82,7 +82,7 @@ class SecurityConfigComponentsTest {
     void corsConfigDebeConstruirPoliticaCorsCompleta() {
         CorsConfig corsConfig = new CorsConfig();
         ReflectionTestUtils.setField(corsConfig, "allowedOrigins",
-                " http://localhost:5173 , , https://portal.sga.pe ");
+                " http://localhost:5180 , , https://portal.sga.pe ");
 
         CorsConfigurationSource source = corsConfig.corsConfigurationSource();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/clientes");
@@ -90,7 +90,7 @@ class SecurityConfigComponentsTest {
 
         assertThat(config).isNotNull();
         assertThat(config.getAllowedOriginPatterns())
-                .containsExactly("http://localhost:5173", "https://portal.sga.pe");
+                .containsExactly("http://localhost:5180", "https://portal.sga.pe");
         assertThat(config.getAllowedMethods())
                 .containsExactly("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
         assertThat(config.getAllowedHeaders())

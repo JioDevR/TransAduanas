@@ -3,7 +3,7 @@
 
 Analiza archivos de configuración, infraestructura, pipelines y código fuente
 sin requerir Docker ni servicios levantados:
-- Nginx (app-sga, app-b2b, app-landing): cabeceras de seguridad y server_tokens.
+- Nginx (app-sga, app-b2b): cabeceras de seguridad y server_tokens.
 - Backend Spring Boot (SecurityConfig, CorsConfig, application.properties).
 - Pipeline CI/CD (.github/workflows/docker-publish.yml): controles SCA/secretos/contenedores.
 - Orquestación Docker (docker-compose.yml): exposición de puertos 3306/8085 y TLS DB.
@@ -75,7 +75,6 @@ def _audit_nginx(root: Path, findings: list[dict[str, Any]]) -> None:
     nginx_files = [
         "app-sga/nginx.conf",
         "app-b2b/nginx.conf",
-        "app-landing/nginx.conf",
     ]
     required_headers = [
         ("X-Content-Type-Options", "MEDIA", "Falta cabecera X-Content-Type-Options: nosniff."),
@@ -358,7 +357,6 @@ def _audit_frontends(root: Path, findings: list[dict[str, Any]]) -> None:
     pkg_files = [
         "app-sga/package.json",
         "app-b2b/package.json",
-        "app-landing/package.json",
     ]
     for rel_path in pkg_files:
         raw = _read_text(rel_path, root)

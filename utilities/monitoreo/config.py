@@ -28,7 +28,6 @@ BACKEND_URL: str = os.getenv("SGA_BACKEND_URL", "http://127.0.0.1:8085")
 METRICS_URL: str = os.getenv("SGA_METRICS_URL", "http://127.0.0.1:9086")
 SGA_FRONTEND_URL: str = os.getenv("SGA_FRONTEND_URL", "http://127.0.0.1:5180")
 B2B_FRONTEND_URL: str = os.getenv("B2B_FRONTEND_URL", "http://127.0.0.1:5174")
-LANDING_URL: str = os.getenv("LANDING_URL", "http://127.0.0.1:5173")
 
 PROMETHEUS_URL: str = os.getenv("PROMETHEUS_URL", "http://127.0.0.1:9090")
 GRAFANA_URL: str = os.getenv("GRAFANA_URL", "http://127.0.0.1:3000")

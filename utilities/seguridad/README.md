@@ -1,6 +1,6 @@
 # Suite de Seguridad Aplicativa — TransAduanas
 
-Conjunto modular de scripts de auditoría estática y pruebas dinámicas de seguridad para el ecosistema **TransAduanas** (`backend-sga`, `app-sga`, `app-b2b`, `app-landing` e infraestructura Docker/CI).
+Conjunto modular de scripts de auditoría estática y pruebas dinámicas de seguridad para el ecosistema **TransAduanas** (`backend-sga`, `app-sga`, `app-b2b` e infraestructura Docker/CI).
 
 ## Inventario de Scripts
 
@@ -9,7 +9,7 @@ Conjunto modular de scripts de auditoría estática y pruebas dinámicas de segu
 | `config.py` | Base | Constantes de entorno, cliente HTTP stdlib (`urllib`), helpers JWT y salida estandarizada. | — |
 | `seg01_dependencias_sca.sh` | Offline / SCA | Árbol Maven (`./mvnw dependency:tree`), `npm audit --json` y escaneo opcional con `trivy` / `snyk`. | `reportes/seg01_*` |
 | `seg02_secretos_y_config.py` | Offline | Búsqueda de secretos hardcodeados, configuraciones inseguras, historial Git y `gitleaks`/`trufflehog` opcional. | `reportes/seg02_secretos_y_config.json` |
-| `seg03_reconocimiento_puertos.sh` | Activo | Verificación TCP de puertos del stack (`3306`, `5173`, `5174`, `5180`, `8085`, `9090`, `9086`), `nmap` y `nikto` opcionales. | `reportes/seg03_reconocimiento.txt` |
+| `seg03_reconocimiento_puertos.sh` | Activo | Verificación TCP de puertos del stack (`3306`, `5174`, `5180`, `8085`, `9090`, `9086`), `nmap` y `nikto` opcionales. | `reportes/seg03_reconocimiento.txt` |
 | `seg04_cabeceras_y_cors.py` | Activo | Validación de cabeceras de seguridad HTTP (`X-Content-Type-Options`, `X-Frame-Options`, `CSP`, `Server`) y política CORS. | `reportes/seg04_cabeceras_y_cors.json` |
 | `seg05_jwt_y_autenticacion.py` | Activo | Protección sin token (`401`), rechazo de JWT manipulados (`alg:none`/firma), ráfaga de login y exposición Actuator. | `reportes/seg05_jwt_y_autenticacion.json` |
 | `seg06_rbac_y_idor.py` | Activo | RBAC vertical entre roles internos/portal (`403`) e IDOR/BOLA horizontal entre `cliente_a` y `cliente_b` (`403`/`404`). | `reportes/seg06_rbac_y_idor.json` |
@@ -25,7 +25,7 @@ Conjunto modular de scripts de auditoría estática y pruebas dinámicas de segu
 ## Prerrequisitos
 
 - **Obligatorios**: `python3` (3.10+, solo biblioteca estándar) y `bash` (para `.sh`).
-- **Servicios activos (solo modo `completo` / scripts activos)**: backend SGA (`8085`), frontends (`5180`, `5174`, `5173`) y usuarios seed cargados en base de datos. Si el backend está apagado, los scripts activos omiten sus pruebas con estado `SKIP` sin fallar por conexión.
+- **Servicios activos (solo modo `completo` / scripts activos)**: backend SGA (`8085`), frontends (`5180`, `5174`) y usuarios seed cargados en base de datos. Si el backend está apagado, los scripts activos omiten sus pruebas con estado `SKIP` sin fallar por conexión.
 - **Herramientas externas opcionales**: `sqlmap` (`seg08 --run-sqlmap`), `ffuf` (`seg09 --run-ffuf`), `nmap` / `nikto` (`seg03`), `trivy` / `snyk` (`seg01`), `gitleaks` / `trufflehog` (`seg02`), `docker` / OWASP ZAP (`seg11`), Apache JMeter 5.6+ (`jmeter/transaduanas_seguridad_dos.jmx`).
 
 ## Variables de Entorno
@@ -35,7 +35,6 @@ Conjunto modular de scripts de auditoría estática y pruebas dinámicas de segu
 | `SGA_BACKEND_URL` | `http://localhost:8085` | URL base del backend Spring Boot |
 | `SGA_FRONTEND_URL` | `http://localhost:5180` | URL del frontend interno SGA |
 | `B2B_FRONTEND_URL` | `http://localhost:5174` | URL del portal B2B de clientes |
-| `LANDING_URL` | `http://localhost:5173` | URL de la landing pública |
 | `MONITORING_URL` | `http://127.0.0.1:9090` | URL de Prometheus / monitoreo |
 | `SGA_SEED_PASSWORD` | `Password123!` | Contraseña de los usuarios seed de prueba |
 | `TARGET_HOST` | `localhost` | Host objetivo para `seg03_reconocimiento_puertos.sh` |

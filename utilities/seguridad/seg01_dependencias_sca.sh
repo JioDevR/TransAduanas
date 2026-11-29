@@ -5,7 +5,7 @@
 #
 # Ejecuta:
 #   1. Árbol de dependencias Maven en backend-sga (./mvnw dependency:tree)
-#   2. Auditoría npm (npm audit --json) en app-sga, app-b2b y app-landing
+#   2. Auditoría npm (npm audit --json) en app-sga y app-b2b
 #   3. Escaneo opcional con Trivy o Snyk si están instalados en el sistema
 # =============================================================================
 
@@ -54,12 +54,12 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 2. Frontends Node.js (app-sga, app-b2b, app-landing)
+# 2. Frontends Node.js (app-sga, app-b2b)
 # -----------------------------------------------------------------------------
-print_header "2. Auditoría npm (app-sga, app-b2b, app-landing)"
+print_header "2. Auditoría npm (app-sga, app-b2b)"
 
 if command -v npm >/dev/null 2>&1; then
-    for app in app-sga app-b2b app-landing; do
+    for app in app-sga app-b2b; do
         APP_DIR="$PROJECT_ROOT/$app"
         AUDIT_FILE="$REPORTS_DIR/seg01_npm_audit_${app}.json"
 

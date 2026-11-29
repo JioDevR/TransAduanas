@@ -36,19 +36,9 @@ Documentación técnica de la segunda parte de la estrategia de calidad del back
    - Cada test HTTP genera RUCs, códigos y usuarios únicos (`uniqueRuc()`, `nextSeq()`) para no interferir con los datos semilla de [`DataInitializer`](../../../backend-sga/src/main/java/pe/sga/config/DataInitializer.java) ni con otras pruebas.
 
 ---
+## 3. Catálogo de Casos de Prueba (`PI-01` a `PI-18`)
 
-## 3. Hallazgo Real Detectado y Corregido Durante la Integración
-
-Al ejecutar **PI-17** con `spring.jpa.open-in-view=false`, la descarga de un documento adjunto por otro cliente B2B (`GET /api/v1/documentos/{id}/descargar`) devolvió **HTTP 500** (`LazyInitializationException` en `DocumentoServiceImpl.validarPropiedadDocumentoCliente` al acceder a `doc.getCotizacion().getCliente()` fuera de la sesión donde `obtenerEntidad(id)` cargó el documento) en lugar de **HTTP 403**.
-
-- **Corrección aplicada en [`IDocumentoAdjuntoRepository.java`](../../../backend-sga/src/main/java/pe/sga/repository/IDocumentoAdjuntoRepository.java):** Se añadió `@EntityGraph(attributePaths = {"cliente", "cotizacion", "cotizacion.cliente", "cotizacion.usuarioComercial", "expediente", "expediente.cliente"})` sobre `findByIdDocumentoAndActivoTrue(Integer idDocumento)`.
-- Tras la corrección, `GET /api/v1/documentos/{id}/descargar` por otro cliente devuelve **HTTP 403 Forbidden** correctamente y la suite completa pasa en verde.
-
----
-
-## 4. Catálogo de Casos de Prueba (`PI-01` a `PI-18`)
-
-### 4.1 Persistencia JPA y Repositorios — [`RepositoryIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/RepositoryIntegrationTest.java) (5 tests)
+### 3.1 Persistencia JPA y Repositorios — [`RepositoryIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/RepositoryIntegrationTest.java) (5 tests)
 
 | ID | Método de Prueba | Qué Valida contra BD Real |
 | :--- | :--- | :--- |
@@ -58,7 +48,7 @@ Al ejecutar **PI-17** con `spring.jpa.open-in-view=false`, la descarga de un doc
 | **PI-04** | `pagosFacturasYNotificacionesQueriesPersonalizadas_funcionanContraBdReal` | `NotificacionClienteRepository.marcarTodasLeidasPorCliente`, `ComprobanteFacturaRepository.findMaxCorrelativoBySerie`, `CotizacionPagoRepository.findUltimoPagoPorPrefijo` (`LIMIT 1`) y filtro por lote `IN`. |
 | **PI-05** | `entityGraphYJoinFetch_carganRelacionesFueraDeSesion` | Carga anticipada `@EntityGraph` (`ExpedienteRepository`) y `JOIN FETCH` (`UsuarioClienteRepository`) con `open-in-view=false`. |
 
-### 4.2 Seguridad HTTP, Filtros, Actuator y Seed — [`SecurityAndWebIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/SecurityAndWebIntegrationTest.java) (7 tests)
+### 3.2 Seguridad HTTP, Filtros, Actuator y Seed — [`SecurityAndWebIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/SecurityAndWebIntegrationTest.java) (7 tests)
 
 | ID | Método de Prueba | Qué Valida en Vivo |
 | :--- | :--- | :--- |
@@ -70,7 +60,7 @@ Al ejecutar **PI-17** con `spring.jpa.open-in-view=false`, la descarga de un doc
 | **PI-11** | `dtoInvalido_retorna400ConCamposYNoInsertaEnBd` | Jakarta `@Valid` + `GlobalExceptionHandler`: HTTP `400` con mapa de errores por campo sin persistir registros. |
 | **PI-12** | `httpRequestLoggingFilter_propagaYNormalizaXRequestId` | Conservación de `X-Request-ID` válido (32 hex) y regeneración segura ante valores inválidos. |
 
-### 4.3 Flujos Transaccionales Multicapa — [`BusinessFlowIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/BusinessFlowIntegrationTest.java) (4 tests)
+### 3.3 Flujos Transaccionales Multicapa — [`BusinessFlowIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/BusinessFlowIntegrationTest.java) (4 tests)
 
 | ID | Método de Prueba | Qué Valida en Cadena Completa (`HTTP → Service → BD`) |
 | :--- | :--- | :--- |
@@ -79,7 +69,7 @@ Al ejecutar **PI-17** con `spring.jpa.open-in-view=false`, la descarga de un doc
 | **PI-15** | `flujoOperativo6FnAlmacenYLiquidacion_persisteEnSubtablas` | Salida origen → arribo destino → asignación de canal `ROJO` (subtablas 6FN) → ingreso a almacén con 55 bultos → cálculo estimado con recargo `> 50` bultos y emisión de liquidación. |
 | **PI-16** | `rollbackTransaccional_revierteInsercionParcialAnteExcepcion` | Reversión completa en BD ante excepción lanzada dentro de `TransactionTemplate`. |
 
-### 4.4 Almacenamiento Multipart y Endpoints PDF — [`StorageAndPdfIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/StorageAndPdfIntegrationTest.java) (2 tests)
+### 3.4 Almacenamiento Multipart y Endpoints PDF — [`StorageAndPdfIntegrationTest.java`](../../../backend-sga/src/test/java/pe/sga/integration/StorageAndPdfIntegrationTest.java) (2 tests)
 
 | ID | Método de Prueba | Qué Valida vía HTTP Real + Disco + PDF |
 | :--- | :--- | :--- |

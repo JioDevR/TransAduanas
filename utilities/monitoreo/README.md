@@ -1,6 +1,6 @@
 # Suite de Monitoreo y Observabilidad — TransAduanas
 
-Conjunto esencial de configuraciones Docker y pruebas automatizadas de observabilidad para **TransAduanas** (`sga-backend`, `app-sga`, `app-b2b`, `app-landing` y `mysql`).
+Conjunto esencial de configuraciones Docker y pruebas automatizadas de observabilidad para **TransAduanas** (`sga-backend`, `app-sga`, `app-b2b` y `mysql`).
 
 > Documentación completa: [Plan Maestro de Monitoreo](../../docs/pruebas-monitoreo/README.md) · [Catálogo `MON-01` a `MON-06`](../../docs/pruebas-monitoreo/CASOS-PRUEBA-MONITOREO.md) · [Manual de Ejecución](../../docs/pruebas-monitoreo/MANUAL-EJECUCION.md) · [Plan de Mantenimiento](../../docs/mantenimiento/README.md).
 

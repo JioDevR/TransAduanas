@@ -12,7 +12,7 @@ Plataforma integral para digitalizar y controlar las operaciones aduaneras y log
 ![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?logo=mysql&logoColor=white)
 ![PrimeVue](https://img.shields.io/badge/PrimeVue-4-41B883)
 
-[Instalación](docs/instalacion.md) · [Compilación](docs/compilacion.md) · [Docker](docs/docker-image-build.md) · [Pruebas](docs/pruebas/funcionales/README.md)
+[Instalación](docs/instalacion.md) · [Compilación](docs/guia-despliegue/MANUAL-COMPILACION.md) · [Docker](docs/guia-despliegue/MANUAL-DOCKER-BUILD.md) · [Despliegue](docs/guia-despliegue/README.md) · [Pruebas](docs/pruebas/funcionales/README.md)
 
 </div>
 
@@ -52,25 +52,25 @@ El sistema cubre el ciclo completo de una operación: cotización → validació
 ## Arquitectura
 
 ```text
-┌──────────────┐  ┌──────────────┐  ┌──────────────┐
-│ app-landing  │  │   app-sga    │  │   app-b2b    │
-│ Sitio público│  │ Personal     │  │ Portal de    │
-│   :5173      │  │ interno :5180│  │ clientes:5174│
-└──────────────┘  └──────┬───────┘  └──────┬───────┘
-                         │  HTTP + JWT     │
-                         └────────┬────────┘
-                                  ▼
-                   ┌──────────────────────────────┐
-                   │   backend-sga (REST /api/v1) │
-                   │ Spring Boot 4 · Java 21 :8085│
-                   │ Controller → Service → Repo  │
-                   └──────────────┬───────────────┘
-                                  │ JDBC
-                                  ▼
-                   ┌──────────────────────────────┐
-                   │      MySQL 8.4 (SGAdb)       │
-                   │            :3306             │
-                   └──────────────────────────────┘
+┌──────────────┐  ┌──────────────┐
+│   app-sga    │  │   app-b2b    │
+│ Personal     │  │ Portal de    │
+│ interno :5180│  │ clientes:5174│
+└──────┬───────┘  └──────┬───────┘
+       │  HTTP + JWT     │
+       └────────┬────────┘
+                ▼
+ ┌──────────────────────────────┐
+ │   backend-sga (REST /api/v1) │
+ │ Spring Boot 4 · Java 21 :8085│
+ │ Controller → Service → Repo  │
+ └──────────────┬───────────────┘
+                │ JDBC
+                ▼
+ ┌──────────────────────────────┐
+ │      MySQL 8.4 (SGAdb)       │
+ │            :3306             │
+ └──────────────────────────────┘
 ```
 
 **Backend:** arquitectura en capas (Controller → Service → Repository). Las entidades JPA no se exponen: la API usa DTOs validados con Jakarta Validation y devuelve un envoltorio común `ApiResponseDTO<T>`. Un `GlobalExceptionHandler` centraliza los errores HTTP. La autenticación es stateless con JWT.
@@ -130,7 +130,6 @@ La API queda en `http://localhost:8085/api/v1`. Para comprobar que responde, usa
 ```bash
 cd app-sga && npm install && npm run dev      # http://localhost:5180
 cd app-b2b && npm install && npm run dev      # http://localhost:5174
-cd app-landing && npm install && npm run dev  # http://localhost:5173
 ```
 
 > Para levantar todo en contenedores, sigue la [instalación con Docker Compose](docs/instalacion.md#2-instalación-con-docker-compose).
@@ -141,12 +140,11 @@ cd app-landing && npm install && npm run dev  # http://localhost:5173
 | :-- | :-- | :-: |
 | Base de datos | [`db/`](db) | 3306 |
 | API REST | [`backend-sga/`](backend-sga) | 8085 |
-| Landing pública | [`app-landing/`](app-landing) | 5173 |
 | Portal B2B | [`app-b2b/`](app-b2b) | 5174 |
 | SGA interno | [`app-sga/`](app-sga) | 5180 |
 
 > [!NOTE]
-> Con los datos de `seed.sql` puedes iniciar sesión con usuarios de prueba. Las credenciales están en la [guía de instalación](docs/instalacion.md#110-credenciales-de-prueba). Son solo para desarrollo: cámbialas en cualquier otro entorno.
+> Con los datos de `seed.sql` puedes iniciar sesión con usuarios de prueba. Las credenciales están en la [guía de instalación](docs/instalacion.md#19-credenciales-de-prueba). Son solo para desarrollo: cámbialas en cualquier otro entorno.
 
 ## Estructura del repositorio
 
@@ -155,7 +153,6 @@ TransAduanas/
 ├── backend-sga/     # API REST (Spring Boot, Java 21)
 ├── app-sga/         # Frontend interno por roles (Vue 3)
 ├── app-b2b/         # Portal B2B de clientes (Vue 3)
-├── app-landing/     # Sitio público (Vue 3)
 ├── sgaUI/           # Sistema de diseño compartido (tema PrimeVue y CSS)
 ├── db/              # schema.sql, seed.sql y docker-compose.yml
 ├── docs/            # Instalación, compilación, Docker y pruebas
@@ -179,8 +176,9 @@ Más detalle en [`docs/pruebas/`](docs/pruebas/funcionales/README.md).
 | Documento | Contenido |
 | :-- | :-- |
 | [`docs/instalacion.md`](docs/instalacion.md) | Instalación para desarrollo, credenciales de prueba y despliegue con Docker Compose y solución de problemas |
-| [`docs/compilacion.md`](docs/compilacion.md) | Compilación del backend (JAR) y de los frontends |
-| [`docs/docker-image-build.md`](docs/docker-image-build.md) | Construcción de imágenes Docker y orquestación con Compose |
+| [`docs/guia-despliegue/README.md`](docs/guia-despliegue/README.md) | Preparación de servidor (VPS, Proxmox, VirtualBox), hardening e instalación de Docker |
+| [`docs/guia-despliegue/MANUAL-COMPILACION.md`](docs/guia-despliegue/MANUAL-COMPILACION.md) | Compilación nativa del backend (JAR) y de los frontends (`dist/`) |
+| [`docs/guia-despliegue/MANUAL-DOCKER-BUILD.md`](docs/guia-despliegue/MANUAL-DOCKER-BUILD.md) | Construcción de imágenes Docker y orquestación con Compose |
 | [`sgaUI/README.md`](sgaUI/README.md) | Sistema de diseño: paleta, tipografía, componentes y responsividad |
 | [`docs/pruebas/`](docs/pruebas/funcionales/README.md) | Casos funcionales y kit de despliegue de pruebas |
 | [`docs/db-er-diagram.drawio`](docs/db-er-diagram.drawio) | Diagrama entidad-relación |

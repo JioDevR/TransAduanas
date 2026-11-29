@@ -21,7 +21,6 @@ REPORTS_DIR: Path = Path(__file__).resolve().parent / "reportes"
 BACKEND_URL: str = os.getenv("SGA_BACKEND_URL", "http://localhost:8085")
 SGA_FRONTEND_URL: str = os.getenv("SGA_FRONTEND_URL", "http://localhost:5180")
 B2B_FRONTEND_URL: str = os.getenv("B2B_FRONTEND_URL", "http://localhost:5174")
-LANDING_URL: str = os.getenv("LANDING_URL", "http://localhost:5173")
 MONITORING_URL: str = os.getenv("MONITORING_URL", "http://127.0.0.1:9090")
 
 SEED_PASSWORD: str = os.getenv("SGA_SEED_PASSWORD", "Password123!")

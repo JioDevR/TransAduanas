@@ -16,7 +16,7 @@ Guía práctica para preparar el entorno, lanzar la suite automatizada de **488 
 ### Qué **NO** necesitas para las pruebas unitarias
 - **No** necesitas MySQL ni Docker levantados.
 - **No** necesitas configurar `application-local.properties` ni variables `.env` (`DB_URL`, `DB_PASSWORD`, `JWT_SECRET`).
-- **No** necesitas levantar los frontends (`app-sga`, `app-b2b`, `app-landing`).
+- **No** necesitas levantar los frontends (`app-sga`, `app-b2b`).
 
 > [!NOTE]
 > El repositorio incluye [`backend-sga/src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker`](../../../backend-sga/src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker) con `mock-maker-subclass` y [`backend-sga/pom.xml`](../../../backend-sga/pom.xml) configurado con `maven-surefire-plugin` y `jacoco-maven-plugin` `0.8.14`. No necesitas instalar extensiones adicionales.

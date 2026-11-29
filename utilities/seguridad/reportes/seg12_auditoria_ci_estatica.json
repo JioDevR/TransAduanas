@@ -3,14 +3,14 @@
   "project_root": "/home/jiodev/Projects/Integrador 1/TransAduanas",
   "resumen_severidades": {
     "ALTA": 3,
-    "MEDIA": 17,
-    "BAJA": 8,
-    "INFO": 5
+    "MEDIA": 14,
+    "BAJA": 6,
+    "INFO": 4
   },
   "resumen": {
-    "PASS": 5,
+    "PASS": 4,
     "FAIL": 3,
-    "WARN": 25,
+    "WARN": 20,
     "SKIP": 0
   },
   "hallazgos": [
@@ -83,42 +83,6 @@
       "estado": "WARN",
       "categoria": "HARDENING_WEB",
       "archivo": "app-b2b/nginx.conf",
-      "detalle": "No se especifica `server_tokens off;` (expone versión de Nginx).",
-      "recomendacion": "Añadir `server_tokens off;` en el bloque server/http."
-    },
-    {
-      "id": "NGINX-APP_LANDING-X_CONTENT_TYPE_OPTIONS",
-      "severidad": "MEDIA",
-      "estado": "WARN",
-      "categoria": "HEADERS_HTTP",
-      "archivo": "app-landing/nginx.conf",
-      "detalle": "Falta cabecera X-Content-Type-Options: nosniff.",
-      "recomendacion": "Agregar `add_header X-Content-Type-Options ... always;` en el bloque server."
-    },
-    {
-      "id": "NGINX-APP_LANDING-X_FRAME_OPTIONS",
-      "severidad": "MEDIA",
-      "estado": "WARN",
-      "categoria": "HEADERS_HTTP",
-      "archivo": "app-landing/nginx.conf",
-      "detalle": "Falta cabecera X-Frame-Options (riesgo Clickjacking).",
-      "recomendacion": "Agregar `add_header X-Frame-Options ... always;` en el bloque server."
-    },
-    {
-      "id": "NGINX-APP_LANDING-CONTENT_SECURITY_POLICY",
-      "severidad": "MEDIA",
-      "estado": "WARN",
-      "categoria": "HEADERS_HTTP",
-      "archivo": "app-landing/nginx.conf",
-      "detalle": "Falta cabecera Content-Security-Policy (mitigación XSS).",
-      "recomendacion": "Agregar `add_header Content-Security-Policy ... always;` en el bloque server."
-    },
-    {
-      "id": "NGINX-APP_LANDING-SERVER_TOKENS",
-      "severidad": "BAJA",
-      "estado": "WARN",
-      "categoria": "HARDENING_WEB",
-      "archivo": "app-landing/nginx.conf",
       "detalle": "No se especifica `server_tokens off;` (expone versión de Nginx).",
       "recomendacion": "Añadir `server_tokens off;` en el bloque server/http."
     },
@@ -276,24 +240,6 @@
       "recomendacion": "Revisar periódicamente la lista blanca de scripts post-install."
     },
     {
-      "id": "PKG-APP_LANDING-NO-AUDIT-SCRIPT",
-      "severidad": "BAJA",
-      "estado": "WARN",
-      "categoria": "DEPENDENCIAS",
-      "archivo": "app-landing/package.json",
-      "detalle": "package.json no define script de auditoría (`npm audit`).",
-      "recomendacion": "Agregar script de auditoría o ejecutarlo en pipeline CI."
-    },
-    {
-      "id": "PKG-APP_LANDING-ALLOWSCRIPTS",
-      "severidad": "INFO",
-      "estado": "PASS",
-      "categoria": "SUPPLY_CHAIN",
-      "archivo": "app-landing/package.json",
-      "detalle": "allowScripts restringido explícitamente a: ['esbuild@0.25.12'].",
-      "recomendacion": "Revisar periódicamente la lista blanca de scripts post-install."
-    },
-    {
       "id": "FE-APP_SGA-LOCALSTORAGE-JWT",
       "severidad": "MEDIA",
       "estado": "WARN",
@@ -312,5 +258,5 @@
       "recomendacion": "Evaluar cookies HttpOnly/Secure/SameSite=Strict o endurecer CSP estricta en Nginx."
     }
   ],
-  "timestamp_utc": "2026-11-29T02:46:56.771742+00:00"
+  "timestamp_utc": "2026-11-29T18:36:31.104278+00:00"
 }

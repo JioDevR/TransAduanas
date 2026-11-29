@@ -3,7 +3,7 @@
 # SEG-03: Reconocimiento de Puertos y Servicios Expuestos
 # TransAduanas - Suite de Seguridad Aplicativa
 #
-# Mapea los puertos del stack (3306, 5173, 5174, 5180, 8085, 9090, 9086) sobre
+# Mapea los puertos del stack (3306, 5174, 5180, 8085, 9090, 9086) sobre
 # TARGET_HOST (por defecto: localhost) mediante verificación TCP con Python,
 # más nmap -sV y nikto si se encuentran instalados.
 # =============================================================================
@@ -14,7 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPORTS_DIR="$SCRIPT_DIR/reportes"
 OUTPUT_FILE="$REPORTS_DIR/seg03_reconocimiento.txt"
 TARGET_HOST="${TARGET_HOST:-localhost}"
-PORTS="3306,5173,5174,5180,8085,9090,9086"
+PORTS="3306,5174,5180,8085,9090,9086"
 
 mkdir -p "$REPORTS_DIR"
 
@@ -41,7 +41,6 @@ import urllib.request
 host = sys.argv[1]
 services = [
     (3306, "MySQL InnoDB", "tcp"),
-    (5173, "app-landing (Vite/Nginx)", "http"),
     (5174, "app-b2b (Portal B2B)", "http"),
     (5180, "app-sga (SGA Frontend)", "http"),
     (8085, "sga-backend (Spring Boot API)", "http"),
@@ -106,7 +105,7 @@ PY
         TARGET_WEB_PORT="$(python3 - "$TARGET_HOST" <<'PY'
 import socket, sys
 host = sys.argv[1]
-for p in (8085, 5180, 5174, 5173):
+for p in (8085, 5180, 5174):
     s = socket.socket()
     s.settimeout(1.5)
     try:
@@ -121,7 +120,7 @@ PY
             echo "Ejecutando nikto sobre http://${TARGET_HOST}:${TARGET_WEB_PORT} (máx. 60s)..."
             nikto -h "http://${TARGET_HOST}:${TARGET_WEB_PORT}" -maxtime 60s || echo "[WARN] nikto finalizó con advertencias"
         else
-            echo "[SKIP] Ningún puerto HTTP (8085/5180/5174/5173) está abierto en $TARGET_HOST para nikto"
+            echo "[SKIP] Ningún puerto HTTP (8085/5180/5174) está abierto en $TARGET_HOST para nikto"
         fi
     else
         echo "[SKIP] nikto no está instalado en el sistema (opcional)"

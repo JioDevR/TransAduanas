@@ -4,15 +4,12 @@ import { useNavigationStore } from '@/core/stores/navigationStore'
 import AppLayout from '@/core/layouts/AppLayout.vue'
 
 import authRoutes from '@/features/auth/routes/auth.routes'
-import landingRoutes from '@/features/landing/routes/landing.routes'
 import adminRoutes from '@/features/admin/users/routes/admin.routes'
 import gerenciaRoutes from '@/features/gerencia/routes/gerencia.routes'
 import rolesRoutes from '@/core/router/roles.routes'
 
 const routes = [
   ...authRoutes,
-  // La landing pública debe ir ANTES del layout, porque ambas rutas usan el path '/'
-  ...landingRoutes,
   {
     path: '/',
     component: AppLayout,

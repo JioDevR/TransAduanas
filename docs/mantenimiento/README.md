@@ -1,6 +1,6 @@
 # Plan de Mantenimiento — TransAduanas (SGA)
 
-Plan operativo de **mantenimiento preventivo, correctivo y evolutivo** para **TransAduanas**, construido sobre el stack **Docker Compose** (`sga-backend`, `mysql`, `app-sga`, `app-b2b`, `app-landing` + stack de observabilidad en [`docker-compose.monitoreo.yml`](../../docker-compose.monitoreo.yml)) y alineado con la guía de monitoreo y observabilidad (`S16_s31`).
+Plan operativo de **mantenimiento preventivo, correctivo y evolutivo** para **TransAduanas**, construido sobre el stack **Docker Compose** (`sga-backend`, `mysql`, `app-sga`, `app-b2b` + stack de observabilidad en [`docker-compose.monitoreo.yml`](../../docker-compose.monitoreo.yml)) y alineado con la guía de monitoreo y observabilidad (`S16_s31`).
 
 > **Documentación relacionada:**  
 > [Plan Maestro de Monitoreo](../pruebas-monitoreo/README.md) · [Manual de Ejecución de Monitoreo](../pruebas-monitoreo/MANUAL-EJECUCION.md) · [Plan de Seguridad](../pruebas-seguridad/README.md) · [Guía de Instalación](../instalacion.md).

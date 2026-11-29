@@ -74,7 +74,7 @@ curl -s http://127.0.0.1:9090/-/ready
 Accesos locales (`127.0.0.1`):
 - **Grafana:** <http://127.0.0.1:3000> (usuario `admin`, clave `GRAFANA_ADMIN_PASSWORD`)
 - **Prometheus:** <http://127.0.0.1:9090> (Targets y 9 alertas)
-- **SGA Interno:** <http://localhost:5180> · **Portal B2B:** <http://localhost:5174> · **Landing:** <http://localhost:5173> · **API:** <http://localhost:8085>
+- **SGA Interno:** <http://localhost:5180> · **Portal B2B:** <http://localhost:5174> · **API:** <http://localhost:8085>
 
 *(Alternativa sin Docker para desarrollo Java local)*:
 ```bash

@@ -1,6 +1,6 @@
 # Plan Maestro de Monitoreo y Observabilidad — TransAduanas
 
-Documentación técnica de observabilidad, monitoreo y respuesta ante incidentes para **TransAduanas** (`sga-backend`, SPAs `app-sga`, `app-b2b`, `app-landing` y `mysql`), alineada con la guía de referencia (**Fundamentos, Mejores Prácticas y Plan de Monitoreo en 6 Pasos**) y optimizada con **herramientas justas y necesarias en Docker**.
+Documentación técnica de observabilidad, monitoreo y respuesta ante incidentes para **TransAduanas** (`sga-backend`, SPAs `app-sga`, `app-b2b` y `mysql`), alineada con la guía de referencia (**Fundamentos, Mejores Prácticas y Plan de Monitoreo en 6 Pasos**) y optimizada con **herramientas justas y necesarias en Docker**.
 
 > **Documentos relacionados:**  
 > [Catálogo de Pruebas (`MON-01` a `MON-06`)](CASOS-PRUEBA-MONITOREO.md) · [Manual de Ejecución](MANUAL-EJECUCION.md) · [Plan de Mantenimiento](../mantenimiento/README.md) · [Plan de Seguridad](../pruebas-seguridad/README.md) · [Guía de Instalación](../instalacion.md).
@@ -22,7 +22,7 @@ Dado que TransAduanas ya se despliega íntegramente sobre contenedores en [`dock
 | **1. Logs estructurados** | Filebeat/Fluentd + Elasticsearch + Kibana (**ELK/EFK**) | **Grafana Alloy + Loki + Grafana** (sobre logs JSON de Logback + stdout Nginx) | ELK consume >2 GB RAM solo para Elasticsearch+Kibana; Loki+Alloy usa ~150 MB y se consulta dentro del mismo Grafana. |
 | **2. Métricas y Alertas** | **Prometheus** + Alertmanager + **Grafana** | **Prometheus + Grafana** *(+ `alertmanager` opcional en `--profile alertas`)* | Prometheus recolecta Micrometer cada 5 s y evalúa las 9 reglas en [`reglas.yml`](../../utilities/monitoreo/config/prometheus/reglas.yml); Alertmanager se activa solo cuando se conecte Slack/SMTP. |
 | **3. Trazas / Correlación** | OpenTelemetry / Jaeger / Elastic APM | **Correlación nativa por MDC (`requestId` + `jdbc_span_id`)** en JSON | TransAduanas es un monolito modular (`sga-backend` → `mysql`). [`HttpRequestLoggingFilter`](../../backend-sga/src/main/java/pe/sga/config/HttpRequestLoggingFilter.java) y [`JdbcRequestTracing`](../../backend-sga/src/main/java/pe/sga/config/JdbcRequestTracing.java) trazan petición → SQL sin desplegar un servidor APM adicional. |
-| **4. Salud del Sistema (OS Health)** | `node_exporter` / `cAdvisor` / Netdata | **Métricas JVM/Host/Hikari** en `sga-backend` + **Blackbox Exporter** *(+ `cAdvisor` opcional en `--profile infra`)* | Cubre CPU del host/proceso, memoria JVM, hilos, GC, pool MySQL y disponibilidad HTTP de las 3 SPAs y API. |
+| **4. Salud del Sistema (OS Health)** | `node_exporter` / `cAdvisor` / Netdata | **Métricas JVM/Host/Hikari** en `sga-backend` + **Blackbox Exporter** *(+ `cAdvisor` opcional en `--profile infra`)* | Cubre CPU del host/proceso, memoria JVM, hilos, GC, pool MySQL y disponibilidad HTTP de las SPAs y API. |
 | **5. Pruebas de Carga** | Apache **JMeter** / Gatling | **JMeter** ([`transaduanas_seguridad_dos.jmx`](../../utilities/seguridad/jmeter/transaduanas_seguridad_dos.jmx)) + [`mon05_carga_umbrales_y_resiliencia.py`](../../utilities/monitoreo/mon05_carga_umbrales_y_resiliencia.py) | Valida RPS, p95 y tasa de errores 5xx sin herramientas redundantes. |
 
 ---
@@ -37,7 +37,6 @@ Dado que TransAduanas ya se despliega íntegramente sobre contenedores en [`dock
 | **Base de Datos (`mysql`)** | `:3306` | Crítico | Pool HikariCP sin saturación (`pending == 0`), queries sin errores JDBC |
 | **SGA Interno (`app-sga`)** | `:5180` | Alto | HTTP `200` y contenido HTML válido en sondeo cada 5 s |
 | **Portal B2B (`app-b2b`)** | `:5174` | Alto | HTTP `200` y disponibilidad continua de tracking/cotizaciones |
-| **Landing Pública (`app-landing`)** | `:5173` | Medio | HTTP `200` |
 
 ### Paso 2 — Instrumentación y Privacidad (Cero PII)
 
@@ -85,7 +84,7 @@ Dado que TransAduanas ya se despliega íntegramente sobre contenedores en [`dock
 | **`TasaErroresHTTPAlta`** | En Grafana *Explore* (Loki): `{job="transaduanas-logs", service_name="sga-backend"} \| json \| level="ERROR"`; seguir `requestId` y `jdbc_span_id`. | Si es fallo tras cambio reciente, rollback de imagen `sga-backend`; si es saturación BD, verificar `mysql`. | Parchear endpoint/excepción, agregar prueba de regresión en `backend-sga/src/test/` y documentar. |
 | **`LatenciaP95Alta`** | Revisar en dashboard: endpoint lento (*Solicitudes por endpoint*), `hikaricp_connections_active`, `jvm_gc_pause_seconds_sum`. | Escalar pool de conexiones o reiniciar contenedor si hay fuga de memoria/hilos; activar caché si aplica. | Optimizar consulta SQL/JPA (índices, N+1), ajustar heap JVM y recalibrar con `MON-05`. |
 | **`CPUHostAlta`** | Identificar proceso/contenedor con `docker stats`; correlacionar con picos RPS o generación masiva de PDFs (`openhtmltopdf`). | Limitar ráfagas/concurrencia temporalmente o reiniciar contenedor bloqueado. | Optimizar tareas intensivas (PDF/consultas) o asignar límites/recursos adecuados al host. |
-| **`DisponibilidadHTTPFallida`** | Verificar qué target falló en `http://localhost:9090/targets` (`app-sga`, `app-b2b`, `app-landing` o API). | `docker compose restart <servicio_nginx>` o `sga-backend`. | Revisar `nginx.conf`, build Vite o salud del upstream y validar con `MON-04`. |
+| **`DisponibilidadHTTPFallida`** | Verificar qué target falló en `http://localhost:9090/targets` (`app-sga`, `app-b2b` o API). | `docker compose restart <servicio_nginx>` o `sga-backend`. | Revisar `nginx.conf`, build Vite o salud del upstream y validar con `MON-04`. |
 | **`IngestaLogsInterrumpida`** | Confirmar tráfico real (sistema inactivo no genera logs); revisar `docker compose logs alloy loki`. | Generar tráfico (`curl /api/v1/catalogos/puertos`) o `docker compose restart alloy`. | Verificar montaje de volumen `sga-logs` y permisos de `/var/run/docker.sock`. |
 
 ### Paso 6 — Validación Continua y Pruebas

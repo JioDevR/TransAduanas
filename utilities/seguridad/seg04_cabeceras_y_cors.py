@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SEG-04: Verificación de Cabeceras de Seguridad HTTP y Política CORS.
 
-Inspecciona los frontends (SGA, B2B, Landing) y el backend API en busca de
+Inspecciona los frontends (SGA, B2B) y el backend API en busca de
 cabeceras de endurecimiento HTTP, fuga de versión en 'Server' y posibles
 configuraciones inseguras de CORS ante orígenes no confiables.
 """
@@ -20,7 +20,6 @@ if str(SCRIPT_DIR) not in sys.path:
 from config import (  # noqa: E402
     B2B_FRONTEND_URL,
     BACKEND_URL,
-    LANDING_URL,
     SGA_FRONTEND_URL,
     http_request,
     print_result,
@@ -194,7 +193,6 @@ def main() -> int:
     header_targets = [
         ("SGA_FRONTEND", SGA_FRONTEND_URL),
         ("B2B_FRONTEND", B2B_FRONTEND_URL),
-        ("LANDING", LANDING_URL),
         ("BACKEND_HEALTH", f"{BACKEND_URL.rstrip('/')}/api/v1/health"),
     ]
     header_results = [check_endpoint_headers(name, url) for name, url in header_targets]

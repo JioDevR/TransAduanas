@@ -24,7 +24,7 @@ discovery.relabel "nginx" {
 
   rule {
     source_labels = ["__meta_docker_container_name"]
-    regex         = "/(sga-frontend|sga-portal-b2b|sga-landing)"
+    regex         = "/(sga-frontend|sga-portal-b2b)"
     action        = "keep"
   }
   rule {

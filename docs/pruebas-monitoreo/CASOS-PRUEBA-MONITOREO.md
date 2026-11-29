@@ -45,8 +45,8 @@ Especificación técnica de los **6 escenarios automatizados de observabilidad**
 | :--- | :--- |
 | **Pilar** | Disponibilidad Sintética y Agregación Centralizada de Logs |
 | **Script** | [`mon04_disponibilidad_blackbox_e_ingesta_loki.py`](../../utilities/monitoreo/mon04_disponibilidad_blackbox_e_ingesta_loki.py) |
-| **Procedimiento** | 1. Consulta `probe_success{job="transaduanas-http"}` en Prometheus validando los 4 sondeos (`app-landing`, `app-b2b`, `app-sga`, `api-catalogo-puertos`).<br>2. Verifica `up == 1` para `transaduanas-loki` y `transaduanas-alloy`.<br>3. Consulta Loki (`{job="transaduanas-logs"}`) directamente o vía proxy de Grafana confirmando recepción reciente de eventos. |
-| **Criterio de Aceptación** | `probe_success == 1` en las 4 sondas, Alloy/Loki `UP` y eventos consultables en Loki. |
+| **Procedimiento** | 1. Consulta `probe_success{job="transaduanas-http"}` en Prometheus validando los 3 sondeos (`app-b2b`, `app-sga`, `api-catalogo-puertos`).<br>2. Verifica `up == 1` para `transaduanas-loki` y `transaduanas-alloy`.<br>3. Consulta Loki (`{job="transaduanas-logs"}`) directamente o vía proxy de Grafana confirmando recepción reciente de eventos. |
+| **Criterio de Aceptación** | `probe_success == 1` en las 3 sondas, Alloy/Loki `UP` y eventos consultables en Loki. |
 
 ---
 

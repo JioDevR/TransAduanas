@@ -19,8 +19,6 @@ scrape_configs:
     scrape_interval: 5s
     scrape_timeout: 4s
     static_configs:
-      - targets: ['http://app-landing:80/']
-        labels: {servicio: app-landing, entorno: aplicacion, modulo: pagina}
       - targets: ['http://app-b2b:80/']
         labels: {servicio: app-b2b, entorno: aplicacion, modulo: pagina}
       - targets: ['http://app-sga:80/']

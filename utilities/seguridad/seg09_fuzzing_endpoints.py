@@ -25,7 +25,6 @@ from config import (  # noqa: E402
     B2B_FRONTEND_URL,
     BACKEND_URL,
     INTERNAL_USERS,
-    LANDING_URL,
     SEED_PASSWORD,
     SGA_FRONTEND_URL,
     check_backend_alive,
@@ -324,7 +323,6 @@ def run_checks(
         ("BACKEND", base),
         ("SGA_FRONTEND", SGA_FRONTEND_URL.rstrip("/")),
         ("B2B_FRONTEND", B2B_FRONTEND_URL.rstrip("/")),
-        ("LANDING", LANDING_URL.rstrip("/")),
     ]
 
     for surface_name, surface_url in surfaces:

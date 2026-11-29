@@ -2,7 +2,7 @@
 
 Guía operativa paso a paso para ejecutar la suite de seguridad de **TransAduanas** en **modo estático/offline** (sin levantar servicios) o en **modo completo** contra el stack Docker/local, así como las instrucciones para pruebas manuales con **Burp Suite**, **OWASP ZAP**, **sqlmap**, **ffuf** y **Apache JMeter**.
 
-> Consulta el [Plan Maestro de Pruebas de Seguridad](README.md) para la metodología S1–S6 y el [Catálogo de Casos de Prueba (`SEG-01` a `SEG-12`)](CASOS-PRUEBA-SEGURIDAD.md) para los criterios de aceptación de cada escenario.
+> Consulta el [Plan Maestro de Pruebas de Seguridad](README.md) para la metodología S1–S6, la [Guía de Instalación de Herramientas](INSTALACION-HERRAMIENTAS.md) (Windows, Debian/Ubuntu y Arch Linux) y el [Catálogo de Casos de Prueba (`SEG-01` a `SEG-12`)](CASOS-PRUEBA-SEGURIDAD.md) para los criterios de aceptación de cada escenario.
 
 ---
 
@@ -17,7 +17,7 @@ Guía operativa paso a paso para ejecutar la suite de seguridad de **TransAduana
 | **curl** | Comprobaciones HTTP rápidas y fallback de reconocimiento/cabeceras. | `curl --version` |
 
 ### 1.2 Herramientas Opcionales de Pentesting y DevSecOps
-Los scripts detectan automáticamente con `shutil.which` / `command -v` qué herramientas están instaladas y ejecutan degradación controlada si alguna falta:
+Los scripts detectan automáticamente con `shutil.which` / `command -v` qué herramientas están instaladas y ejecutan degradación controlada si alguna falta. Para instalarlas en **Windows, Debian/Ubuntu o Arch Linux** (y saber cuáles van en tu PC vs en el servidor), consulta [INSTALACION-HERRAMIENTAS.md](INSTALACION-HERRAMIENTAS.md):
 
 | Herramienta | Fase | Pruebas Asociadas | Verificación / Instalación Sugerida (Linux) |
 | :--- | :---: | :--- | :--- |
@@ -33,13 +33,34 @@ Los scripts detectan automáticamente con `shutil.which` / `command -v` qué her
 
 ---
 
-## 2. Preparación del Entorno de Laboratorio (Para Pruebas Dinámicas)
+## 2. Preparación y Ejecución por Entorno
 
 > [!IMPORTANT]
-> Las pruebas dinámicas (`SEG-03` a `SEG-11`) crean o consultan datos de prueba y realizan ráfagas controladas. Ejecútalas **solo** sobre un entorno local/Docker aislado inicializado con [`db/schema.sql`](../../db/schema.sql) y [`db/seed.sql`](../../db/seed.sql).
+> **Regla general:** Las pruebas agresivas (`SEG-07` subida de archivos, `SEG-09` fuzzing, `SEG-10` carga/DoS, `SEG-11` escaneo activo ZAP y `sqlmap`) solo deben ejecutarse en **entorno local, desarrollo o laboratorio de testing** con datos semilla ([`db/schema.sql`](../../db/schema.sql) + [`db/seed.sql`](../../db/seed.sql)), nunca sobre producción real.
 
-### Opción A — Stack completo con Docker Compose + Monitoreo (Recomendado)
-Desde la raíz del repositorio:
+### 2.1 Pruebas Locales (sin Docker — desarrollo en tu PC)
+**Herramientas necesarias en local:** Python 3, JDK 21+, Node.js/npm y MySQL 8.x (no requiere Docker; ver [INSTALACION-HERRAMIENTAS.md](INSTALACION-HERRAMIENTAS.md)).
+
+1. **Pruebas estáticas sin levantar nada (`SEG-01`, `SEG-02`, `SEG-12`):**
+   ```bash
+   python3 utilities/seguridad/ejecutar_todas_seguridad.py --modo estatico --con-sca
+   ```
+2. **Para pruebas dinámicas (`SEG-03`–`SEG-10`) sin Docker:**
+   - Carga [`db/schema.sql`](../../db/schema.sql) y [`db/seed.sql`](../../db/seed.sql) en tu MySQL local (`SGAdb`).
+   - Configura `backend-sga/application-local.properties` (basado en [`application-local.properties.example`](../../backend-sga/application-local.properties.example)) y levanta el backend en `:8085`:
+     ```bash
+     cd backend-sga && ./mvnw spring-boot:run
+     ```
+   - En terminales separadas, levanta los 3 frontends con Vite (sus `vite.config.js` ya proxean `/api` a `:8085`):
+     ```bash
+     cd app-sga && npm install && npm run dev      # http://localhost:5180
+     cd app-b2b && npm install && npm run dev      # http://localhost:5174
+     cd app-landing && npm install && npm run dev  # http://localhost:5173
+     ```
+   - Desde la raíz del repo, ejecuta `python3 utilities/seguridad/ejecutar_todas_seguridad.py --modo completo`. *(Nota: con Vite no corre Nginx, por lo que las cabeceras Nginx de `SEG-04` se validan realmente en Docker).*
+
+### 2.2 Entorno de Desarrollo con Docker Compose (local)
+**Herramientas necesarias en local:** Docker + Docker Compose, Python 3, JDK 21+ y Node.js/npm (para `SEG-01`).
 
 ```bash
 # 1. Asegúrate de tener .env configurado según docs/instalacion.md
@@ -59,12 +80,40 @@ Puertos activos esperados:
 - **API Backend (`sga-backend`):** `http://localhost:8085`
 - **Prometheus:** `http://127.0.0.1:9090` · **Grafana:** `http://127.0.0.1:3000`
 
-### Opción B — Backend local sin Docker completo
-Si solo deseas probar la API con MySQL local (ver [`docs/instalacion.md`](../instalacion.md)):
+### 2.3 Producción / Red / Servidor Linux con Docker (remoto vía SSH)
+Cuando la aplicación corre en contenedores Docker en un servidor Linux remoto, puedes auditarla de **3 maneras**:
 
-```bash
-cd backend-sga && ./mvnw spring-boot:run -Dspring-boot.run.profiles=monitoreo
-```
+1. **Dentro del servidor por SSH:** te conectas (`ssh usuario@ip-servidor`) y ejecutas en la carpeta del proyecto (requiere `python3` y `curl` en el servidor):
+   ```bash
+   bash utilities/seguridad/seg03_reconocimiento_puertos.sh
+   python3 utilities/seguridad/seg04_cabeceras_y_cors.py
+   ```
+2. **Desde tu PC mediante Túnel SSH (sin abrir puertos en firewall):**
+   ```bash
+   ssh -N -L 8085:localhost:8085 -L 5180:localhost:5180 -L 5174:localhost:5174 -L 5173:localhost:5173 usuario@ip-servidor
+   ```
+   Luego ejecutas desde tu PC apuntando a `localhost` (requiere las herramientas solo en tu PC).
+3. **Desde tu PC hacia la IP/dominio público (prueba real de red y firewall):**
+   ```bash
+   export TARGET_HOST=ip-o-dominio-servidor
+   export SGA_BACKEND_URL=http://ip-o-dominio-servidor:8085
+   export SGA_FRONTEND_URL=http://ip-o-dominio-servidor:5180
+   export B2B_FRONTEND_URL=http://ip-o-dominio-servidor:5174
+   export LANDING_URL=http://ip-o-dominio-servidor:5173
+   bash utilities/seguridad/seg03_reconocimiento_puertos.sh
+   python3 utilities/seguridad/seg04_cabeceras_y_cors.py
+   ```
+
+> [!WARNING]
+> **Qué SÍ y qué NO correr si el servidor es Producción real:**
+> - **Permitido (no destructivo):** `SEG-01`, `SEG-02`, `SEG-12` (en repo), `SEG-03` (verificar que `3306` y `9090` no queden expuestos), `SEG-04` (cabeceras HTTP/CORS).
+> - **Prohibido en producción real:** `SEG-05` (ráfaga de fuerza bruta), `SEG-07` (subida de archivos de prueba), `SEG-08` (`sqlmap`), `SEG-09` (`ffuf`/fuzzing), `SEG-10` (carga/DoS) y `SEG-11` (ZAP activo).
+
+### 2.4 Laboratorio de Testing (entorno aislado dedicado)
+Para ejecutar la **suite completa sin restricciones** (`SEG-01` a `SEG-12` + herramientas ofensivas):
+- Despliega el stack completo (Opción 2.2) en una VM o servidor *staging* aislado inicializado con [`db/seed.sql`](../../db/seed.sql).
+- Instala en tu máquina de testing las herramientas opcionales indicadas en [INSTALACION-HERRAMIENTAS.md](INSTALACION-HERRAMIENTAS.md) (**Burp Suite**, **OWASP ZAP**, **Nmap**, **Nikto**, **sqlmap**, **ffuf**, **Apache JMeter**, **Trivy**, **Gitleaks**).
+- Monitorea el impacto en tiempo real desde **Grafana** (`:3000`) y **Prometheus** (`:9090`) mientras ejecutas las fases **S3–S5**.
 
 ---
 

@@ -1,0 +1,60 @@
+{
+  "id": "MON-06",
+  "timestamp": "2026-11-28T21:18:36-05:00",
+  "resumen": {
+    "PASS": 8,
+    "FAIL": 0,
+    "WARN": 0,
+    "SKIP": 0
+  },
+  "hallazgos": [
+    {
+      "id": "MON-06-MOUNTS",
+      "status": "PASS",
+      "detail": "Todos los 8 montajes relativos existen en el repositorio.",
+      "archivo": "docker-compose.monitoreo.yml"
+    },
+    {
+      "id": "MON-06-PORT9086",
+      "status": "PASS",
+      "detail": "Puerto 9086 aislado en red interna Docker (sin publicación al host).",
+      "archivo": "docker-compose.monitoreo.yml"
+    },
+    {
+      "id": "MON-06-GRAFANA-ANON",
+      "status": "PASS",
+      "detail": "Acceso anónimo a Grafana deshabilitado por defecto o parametrizado.",
+      "archivo": "docker-compose.monitoreo.yml"
+    },
+    {
+      "id": "MON-06-LOGBACK",
+      "status": "PASS",
+      "detail": "Logback usa StructuredLogEncoder JSON (logstash) con retención 30d (app) y 90d (errores).",
+      "archivo": "backend-sga/src/main/resources/logback-spring.xml"
+    },
+    {
+      "id": "MON-06-PROPS",
+      "status": "PASS",
+      "detail": "Actuator expone solo health,prometheus en :9086 con histogramas p50/p95/p99.",
+      "archivo": "backend-sga/src/main/resources/application-monitoreo.properties"
+    },
+    {
+      "id": "MON-06-REGLAS",
+      "status": "PASS",
+      "detail": "Todas las 9 alertas definidas en reglas.yml.",
+      "archivo": "/home/jiodev/Projects/Integrador 1/TransAduanas/utilities/monitoreo/config/prometheus/reglas.yml"
+    },
+    {
+      "id": "MON-06-DASHBOARD",
+      "status": "PASS",
+      "detail": "Dashboard JSON válido con 18 paneles.",
+      "archivo": "/home/jiodev/Projects/Integrador 1/TransAduanas/utilities/monitoreo/config/grafana/dashboards/transaduanas.json"
+    },
+    {
+      "id": "MON-06-STACK-CFG",
+      "status": "PASS",
+      "detail": "Archivos de Loki (con retención), Alloy y Blackbox presentes y consistentes.",
+      "archivo": "utilities/monitoreo/config/"
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 {
-  "timestamp_utc": "2026-11-28T21:56:59.955786+00:00",
+  "timestamp_utc": "2026-11-29T02:46:56.827504+00:00",
   "modo": "estatico",
   "backend_url": "http://localhost:8085",
   "backend_alive": false,
   "totales": {
     "PASS": 5,
-    "FAIL": 25,
+    "FAIL": 40,
     "WARN": 32,
     "SKIP": 0
   },
@@ -15,10 +15,10 @@
       "script": "seg02_secretos_y_config.py",
       "estado_ejecucion": "FAIL",
       "returncode": 0,
-      "duracion_s": 0.76,
+      "duracion_s": 0.71,
       "conteos": {
         "PASS": 0,
-        "FAIL": 22,
+        "FAIL": 37,
         "WARN": 7,
         "SKIP": 0
       },
@@ -29,7 +29,7 @@
       "script": "seg12_auditoria_ci_estatica.py",
       "estado_ejecucion": "FAIL",
       "returncode": 0,
-      "duracion_s": 0.06,
+      "duracion_s": 0.11,
       "conteos": {
         "PASS": 5,
         "FAIL": 3,

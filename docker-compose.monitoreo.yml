@@ -1,12 +1,15 @@
-# Stack de monitoreo de TransAduanas (Prometheus, Grafana, Loki, Alloy, Blackbox).
-# Se combina con docker-compose.yml:
+# Stack de monitoreo esencial de TransAduanas (Prometheus, Grafana, Loki, Alloy, Blackbox).
+# Perfiles opcionales:
+#   --profile alertas  -> agrega Alertmanager (:9093 interno)
+#   --profile infra    -> agrega cAdvisor (metricas OS/contenedores Docker)
+# Uso recomendado:
 #   docker compose -f docker-compose.yml -f docker-compose.monitoreo.yml up -d --build
-# Guia: docs/monitoreo.md
+# Guia: docs/pruebas-monitoreo/README.md
 services:
   sga-backend:
     environment:
       SPRING_PROFILES_ACTIVE: monitoreo
-      # Escucha en la red interna de Docker; el puerto 9086 NO se publica al host.
+      # Escucha solo en la red interna de Docker; el puerto 9086 NO se publica al host.
       MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
 
   blackbox:
@@ -16,7 +19,7 @@ services:
     command:
       - --config.file=/etc/blackbox/blackbox.yml
     volumes:
-      - ./utilities/monitoreo/herramientas/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+      - ./utilities/monitoreo/config/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
     depends_on:
       - app-sga
       - app-b2b
@@ -29,14 +32,13 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=2d
-      - --storage.tsdb.retention.size=256MB
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-30d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-512MB}
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
-      - ./utilities/monitoreo/herramientas/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./utilities/monitoreo/herramientas/prometheus/reglas.yml:/etc/prometheus/reglas.yml:ro
-      - ./utilities/monitoreo/herramientas/prometheus/objetivos-pruebas.json:/etc/prometheus/objetivos-pruebas.json:ro
+      - ./utilities/monitoreo/config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./utilities/monitoreo/config/prometheus/reglas.yml:/etc/prometheus/reglas.yml:ro
       - sga-prometheus-data:/prometheus
     depends_on:
       - sga-backend
@@ -51,7 +53,7 @@ services:
     command:
       - -config.file=/etc/loki/loki.yml
     volumes:
-      - ./utilities/monitoreo/herramientas/docker/loki.yml:/etc/loki/loki.yml:ro
+      - ./utilities/monitoreo/config/loki/loki.yml:/etc/loki/loki.yml:ro
       - sga-loki-data:/loki
 
   alloy:
@@ -65,7 +67,7 @@ services:
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     volumes:
-      - ./utilities/monitoreo/herramientas/docker/config.alloy:/etc/alloy/config.alloy:ro
+      - ./utilities/monitoreo/config/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - sga-logs:/var/log/sga:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - sga-alloy-data:/var/lib/alloy/data
@@ -81,7 +83,7 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?define GRAFANA_ADMIN_PASSWORD en .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: ${GF_AUTH_ANONYMOUS_ENABLED:-false}
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
@@ -89,15 +91,40 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
-      - ./utilities/monitoreo/herramientas/docker/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./utilities/monitoreo/herramientas/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./utilities/monitoreo/config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./utilities/monitoreo/config/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - sga-grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
       - loki
+
+  alertmanager:
+    profiles: ["alertas"]
+    image: docker.io/prom/alertmanager:${ALERTMANAGER_VERSION:-v0.28.1}
+    container_name: sga-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./utilities/monitoreo/config/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - sga-alertmanager-data:/alertmanager
+
+  cadvisor:
+    profiles: ["infra"]
+    image: gcr.io/cadvisor/cadvisor:${CADVISOR_VERSION:-v0.49.1}
+    container_name: sga-cadvisor
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
 
 volumes:
   sga-prometheus-data:
   sga-loki-data:
   sga-alloy-data:
   sga-grafana-data:
+  sga-alertmanager-data:

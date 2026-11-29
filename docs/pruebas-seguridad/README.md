@@ -2,7 +2,8 @@
 
 Documentación técnica del programa de **aseguramiento y pruebas de seguridad ofensiva/defensiva** de la plataforma **TransAduanas** (`sga-backend` + SPAs `app-sga`, `app-b2b` y `app-landing`), estructurada en **6 fases (S1 a S6)** y **12 casos automatizables (`SEG-01` a `SEG-12`)**.
 
-> Para comandos paso a paso, ejecución en modo estático/completo y configuración de proxy/escáneres, consulta el [Manual de Ejecución de Pruebas de Seguridad](MANUAL-EJECUCION.md).  
+> Para comandos paso a paso por entorno (local, Docker, servidor SSH y laboratorio), consulta el [Manual de Ejecución de Pruebas de Seguridad](MANUAL-EJECUCION.md).  
+> Para instalar las herramientas en **Windows, Debian/Ubuntu o Arch Linux**, consulta la [Guía de Instalación de Herramientas](INSTALACION-HERRAMIENTAS.md).  
 > Para las fichas técnicas detalladas de cada escenario, payloads y criterios de aceptación, consulta el [Catálogo de Casos de Prueba de Seguridad](CASOS-PRUEBA-SEGURIDAD.md).  
 > Documentación relacionada: [Pruebas de Sistema E2E](../pruebas-software/pruebas-sistemas/README.md) · [Guía de Monitoreo](../monitoreo.md) · [Guía de Instalación](../instalacion.md).
 
@@ -22,11 +23,24 @@ El ciclo de evaluación combina análisis estático (SAST/SCA/Secretos), reconoc
 | **S6** | **Reporte, Remediación y Automatización en CI** | Consolidación ejecutiva por severidad CVSS/OWASP, verificación de parches en Nginx/Spring/Vue, almacenamiento estructurado de evidencias y habilitación de puerta de seguridad (`SEG-12`) integrable en [`.github/workflows/docker-publish.yml`](../../.github/workflows/docker-publish.yml). | Informe ejecutivo final, reporte `SEG-12` y checklist de hardening CI/CD. |
 
 > [!IMPORTANT]
-> **Regla ética y operativa (S1):** Todas las pruebas activas (`SEG-03` a `SEG-11`) deben ejecutarse **exclusivamente** contra instancias locales o de laboratorio Docker bajo control del equipo de TransAduanas. Nunca apuntar escáneres, fuzzers o scripts de fuerza bruta/DoS a dominios públicos de terceros ni a servicios SUNAT reales.
+> **Regla ética y operativa (S1):** Todas las pruebas activas agresivas (`SEG-07` subida de archivos, `SEG-09` fuzzing, `SEG-10` carga/DoS, `SEG-11` escaneo activo ZAP y `sqlmap`) deben ejecutarse **exclusivamente** contra instancias locales, de desarrollo o de laboratorio bajo control del equipo de TransAduanas. Nunca apuntar escáneres agresivos ni ráfagas a producción real con usuarios activos ni a servicios SUNAT reales.
 
 ---
 
-## 2. Superficie de Ataque Específica de TransAduanas
+## 2. Escenarios de Ejecución (Local, Desarrollo, Producción/Servidor y Laboratorio)
+
+La suite no está atada únicamente a Docker ni únicamente a ejecución local; se adapta a **4 escenarios** según el entorno disponible:
+
+| Escenario / Entorno | Cómo corre la aplicación | Pruebas aplicables | Qué instalar en local vs servidor |
+| :--- | :--- | :--- | :--- |
+| **1. Pruebas Locales (sin Docker)** | MySQL local + `./mvnw spring-boot:run` (`:8085`) + `npm run dev` con Vite (`:5180`, `:5174`, `:5173`). | **Estáticas** (`SEG-01`, `SEG-02`, `SEG-12`) y **dinámicas** (`SEG-03`–`SEG-10`). *(Nota: `SEG-04` valida Vite en lugar de Nginx).* | **Todo en tu PC local:** Python 3, JDK 21, Node.js/npm y MySQL. No requiere Docker. Ver [Instalación de Herramientas](INSTALACION-HERRAMIENTAS.md). |
+| **2. Entorno de Desarrollo (Docker local)** | Contenedores locales vía `docker compose -f docker-compose.yml -f docker-compose.monitoreo.yml up -d --build`. | **Todas (`SEG-01` a `SEG-12`)**, incluyendo cabeceras reales de Nginx (`SEG-04`) y OWASP ZAP en Docker (`SEG-11`). | **En tu PC local:** Docker + Docker Compose, Python 3, JDK 21 y Node.js (para `SEG-01`). |
+| **3. Producción / Red / Servidor Linux (vía SSH)** | Contenedores Docker corriendo en un servidor Linux remoto. Se audita: **(a)** entrando por SSH al servidor, **(b)** por túnel SSH (`ssh -L`), o **(c)** desde fuera contra la IP/dominio (`TARGET_HOST`, `SGA_*_URL`). | **Solo controles no destructivos:** `SEG-01`, `SEG-02`, `SEG-12` (en repo), `SEG-03` (puertos expuestos), `SEG-04` (cabeceras/CORS) y verificación puntual de `SEG-05` sin fuerza bruta masiva. **Prohibido en producción real:** `SEG-07`, `SEG-09`, `SEG-10`, `SEG-11` activo o `sqlmap`. | **En el servidor:** solo Docker y (si corres scripts dentro) Python 3 + `curl`. **En tu PC:** Python 3 + herramientas de red (`nmap`/`nikto`) si auditas desde fuera. |
+| **4. Laboratorio de Testing (Staging aislado)** | Copia aislada (VM o servidor staging con Docker + monitoreo) cargada con [`db/seed.sql`](../../db/seed.sql). | **Suite completa + explotación guiada (`SEG-01` a `SEG-12`)**, incluyendo Fuzzing (`ffuf`), Carga/DoS (`JMeter`), ZAP, Burp Suite y `sqlmap` sin riesgo para usuarios reales. | **En la máquina del tester:** suite completa de pentesting (Burp Suite, OWASP ZAP, JMeter, `nmap`, `nikto`, `sqlmap`, `ffuf`, `trivy`, `gitleaks`). Ver [Instalación de Herramientas](INSTALACION-HERRAMIENTAS.md). |
+
+---
+
+## 3. Superficie de Ataque Específica de TransAduanas
 
 El análisis arquitectónico del repositorio identifica los siguientes componentes críticos y vectores prioritarios:
 
@@ -42,7 +56,7 @@ El análisis arquitectónico del repositorio identifica los siguientes component
 
 ---
 
-## 3. Entorno de Pruebas y Cuentas Semilla Autorizadas (S1)
+## 4. Entorno de Pruebas y Cuentas Semilla Autorizadas (S1)
 
 Para las pruebas dinámicas sobre el stack levantado con [`db/seed.sql`](../../db/seed.sql) y [`DataInitializer.java`](../../backend-sga/src/main/java/pe/sga/config/DataInitializer.java), se utilizan exclusivamente los **7 actores semilla** (contraseña común de laboratorio: `Password123!`):
 
@@ -59,7 +73,9 @@ Para las pruebas dinámicas sobre el stack levantado con [`db/seed.sql`](../../d
 
 ---
 
-## 4. Ecosistema Completo de Herramientas Recomendadas
+## 5. Ecosistema Completo de Herramientas Recomendadas
+
+> Para comandos de instalación en **Windows, Debian/Ubuntu y Arch Linux**, consulta [INSTALACION-HERRAMIENTAS.md](INSTALACION-HERRAMIENTAS.md).
 
 La suite combina herramientas estándar de industria para pentesting web/API con analizadores específicos para el stack **Java 21 / Spring Boot + Vue 3 / Node.js + Docker / Nginx**:
 
@@ -77,7 +93,7 @@ La suite combina herramientas estándar de industria para pentesting web/API con
 
 ---
 
-## 5. Catálogo Maestro de Pruebas de Seguridad (`SEG-01` a `SEG-12`)
+## 6. Catálogo Maestro de Pruebas de Seguridad (`SEG-01` a `SEG-12`)
 
 | ID | Prueba de Seguridad | Fase | Categoría OWASP Top 10 / API Top 10 | Herramienta Principal | Script en [`utilities/seguridad/`](../../utilities/seguridad/) |
 | :--- | :--- | :---: | :--- | :--- | :--- |

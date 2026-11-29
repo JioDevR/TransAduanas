@@ -7,18 +7,26 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
+import pe.sga.dto.response.ComprobanteFacturaResponseDTO;
 import pe.sga.entity.*;
 import pe.sga.entity.enums.EstadoCotizacion;
 import pe.sga.entity.enums.EstadoExpediente;
 import pe.sga.entity.enums.EstadoPagoCotizacion;
 import pe.sga.entity.enums.RolUsuario;
 import pe.sga.repository.*;
+import pe.sga.service.IComprobanteFacturaService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,6 +43,7 @@ class RepositoryIntegrationTest extends IntegrationTestBase {
     @Autowired private UsuarioClienteRepository usuarioClienteRepository;
     @Autowired private CatalogoPuertoRepository puertoRepository;
     @Autowired private TransactionTemplate transactionTemplate;
+    @Autowired private IComprobanteFacturaService comprobanteFacturaService;
 
     @Test
     @DisplayName("PI-01: Restricción UNIQUE en cliente.numero_documento rechaza duplicados en BD")
@@ -213,5 +222,84 @@ class RepositoryIntegrationTest extends IntegrationTestBase {
         List<UsuarioCliente> usuariosPortal = usuarioClienteRepository.findByEstadoActivoTrueWithCliente();
         assertFalse(usuariosPortal.isEmpty());
         assertNotNull(usuariosPortal.getFirst().getCliente().getNumeroDocumento());
+    }
+
+    @Test
+    @DisplayName("PI-05b: Emisión concurrente de comprobantes sobre serie B001 vacía no falla ni colisiona")
+    void emitirPorAbono_concurrenciaSerieVaciaJpaH2_generaCorrelativosUnicos() throws Exception {
+        Usuario emisor = ensureUsuario("contador_conc_" + nextSeq(), RolUsuario.CONTADOR);
+        Cliente clienteDni = clienteRepository.saveAndFlush(Cliente.builder()
+                .tipoDocumento("DNI")
+                .numeroDocumento(String.format("4%07d", nextSeq()))
+                .razonSocial("Cliente Boleta Concurrente")
+                .correoContacto("boleta_" + nextSeq() + "@empresa.pe")
+                .estadoCliente("CLIENTE")
+                .estadoActivo(true)
+                .build());
+
+        List<CatalogoPuerto> puertos = puertoRepository.findAll();
+        Cotizacion cotizacion = cotizacionRepository.saveAndFlush(Cotizacion.builder()
+                .codigoCotizacion("COT-CONC-" + nextSeq())
+                .cliente(clienteDni)
+                .puertoEnvio(puertos.get(0))
+                .puertoDestino(puertos.size() > 1 ? puertos.get(1) : puertos.get(0))
+                .fechaEmision(LocalDate.now())
+                .totalCotizado(new BigDecimal("1000.00"))
+                .estado(EstadoCotizacion.APROBADA)
+                .build());
+
+        CotizacionPago pago1 = cotizacionPagoRepository.saveAndFlush(CotizacionPago.builder()
+                .cotizacion(cotizacion)
+                .codigoPago("PAG-CONC-" + nextSeq())
+                .montoAbonado(new BigDecimal("400.00"))
+                .moneda("PEN")
+                .montoEquivalentePen(new BigDecimal("400.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-C1-" + nextSeq())
+                .fechaOperacion(LocalDate.now())
+                .estadoPago(EstadoPagoCotizacion.APROBADO)
+                .build());
+
+        CotizacionPago pago2 = cotizacionPagoRepository.saveAndFlush(CotizacionPago.builder()
+                .cotizacion(cotizacion)
+                .codigoPago("PAG-CONC-" + nextSeq())
+                .montoAbonado(new BigDecimal("600.00"))
+                .moneda("PEN")
+                .montoEquivalentePen(new BigDecimal("600.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-C2-" + nextSeq())
+                .fechaOperacion(LocalDate.now())
+                .estadoPago(EstadoPagoCotizacion.APROBADO)
+                .build());
+
+        CountDownLatch gate = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<ComprobanteFacturaResponseDTO> t1 = () -> {
+                gate.await(5, TimeUnit.SECONDS);
+                return comprobanteFacturaService.emitirPorAbono(pago1.getIdPago(), emisor.getIdUsuario());
+            };
+            Callable<ComprobanteFacturaResponseDTO> t2 = () -> {
+                gate.await(5, TimeUnit.SECONDS);
+                return comprobanteFacturaService.emitirPorAbono(pago2.getIdPago(), emisor.getIdUsuario());
+            };
+            Future<ComprobanteFacturaResponseDTO> f1 = pool.submit(t1);
+            Future<ComprobanteFacturaResponseDTO> f2 = pool.submit(t2);
+            gate.countDown();
+
+            ComprobanteFacturaResponseDTO r1 = f1.get(10, TimeUnit.SECONDS);
+            ComprobanteFacturaResponseDTO r2 = f2.get(10, TimeUnit.SECONDS);
+
+            assertNotNull(r1.getNumeroCompleto());
+            assertNotNull(r2.getNumeroCompleto());
+            assertNotEquals(r1.getNumeroCompleto(), r2.getNumeroCompleto());
+            assertEquals("B001", r1.getSerie());
+            assertEquals("B001", r2.getSerie());
+            assertEquals(1, Math.abs(r1.getCorrelativo() - r2.getCorrelativo()));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

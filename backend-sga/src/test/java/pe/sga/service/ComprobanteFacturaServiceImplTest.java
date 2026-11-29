@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import pe.sga.dto.response.ComprobanteFacturaResponseDTO;
 import pe.sga.entity.Cliente;
@@ -29,8 +28,16 @@ import pe.sga.service.impl.ComprobanteFacturaServiceImpl;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -308,38 +315,67 @@ class ComprobanteFacturaServiceImplTest {
     }
 
     @Test
-    @DisplayName("emitirAutomaticoPorAbono usa lectura bloqueada por serie y reintenta ante colisión DataIntegrityViolationException")
-    void emitirAutomaticoPorAbono_concurrenciaSimulada_usaBloqueoYReintentaAnteColision() {
+    @DisplayName("emitirAutomaticoPorAbono y Liquidacion en serie vacía concurrente asignan correlativos secuenciales sin colisión")
+    void emitirAutomatico_concurrenciaSerieVacia_asignaCorrelativosSecuencialesSinColision() throws Exception {
         Cliente cl = crearCliente(1, "RUC", "20555666777");
-        CotizacionPago pago = crearPago(12, cl, EstadoPagoCotizacion.APROBADO);
+        CotizacionPago pago1 = crearPago(12, cl, EstadoPagoCotizacion.APROBADO);
+        CotizacionPago pago2 = crearPago(13, cl, EstadoPagoCotizacion.APROBADO);
+        LiquidacionFinanciera liq1 = crearLiquidacion(21, cl, "PAGADO");
+        LiquidacionFinanciera liq2 = crearLiquidacion(22, cl, "PAGADO");
 
-        ComprobanteFactura ultimo = ComprobanteFactura.builder()
-                .idComprobante(50)
-                .serie("F001")
-                .correlativo(7)
-                .numeroCompleto("F001-000007")
-                .build();
-
-        when(facturaRepository.findFirstByPagoCotizacion_IdPagoAndEstadoOrderByIdComprobanteDesc(12, "EMITIDA"))
+        when(facturaRepository.findFirstByPagoCotizacion_IdPagoAndEstadoOrderByIdComprobanteDesc(any(), org.mockito.ArgumentMatchers.eq("EMITIDA")))
                 .thenReturn(Optional.empty());
-        when(facturaRepository.findTopBySerieOrderByCorrelativoDesc("F001"))
-                .thenReturn(Optional.of(ultimo));
-        when(facturaRepository.findMaxCorrelativoBySerie("F001")).thenReturn(7);
-        when(facturaRepository.existsByNumeroCompleto("F001-000008")).thenReturn(false);
-        when(facturaRepository.existsByNumeroCompleto("F001-000009")).thenReturn(false);
-        when(facturaRepository.save(any(ComprobanteFactura.class)))
-                .thenThrow(new DataIntegrityViolationException("Duplicate entry 'F001-000008'"))
-                .thenAnswer(inv -> {
-                    ComprobanteFactura cf = inv.getArgument(0);
-                    cf.setIdComprobante(91);
-                    return cf;
-                });
+        when(facturaRepository.findFirstByLiquidacion_IdLiquidacionAndEstadoOrderByIdComprobanteDesc(any(), org.mockito.ArgumentMatchers.eq("EMITIDA")))
+                .thenReturn(Optional.empty());
+        // Simula arranque en frío (serie vacía) y transacciones concurrentes aún sin commit
+        when(facturaRepository.findTopBySerieOrderByCorrelativoDesc("F001")).thenReturn(Optional.empty());
+        when(facturaRepository.findMaxCorrelativoBySerie("F001")).thenReturn(0);
+        when(facturaRepository.existsByNumeroCompleto(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
 
-        ComprobanteFacturaResponseDTO res = service.emitirAutomaticoPorAbono(pago, null);
+        AtomicInteger idGen = new AtomicInteger(100);
+        when(facturaRepository.save(any(ComprobanteFactura.class))).thenAnswer(inv -> {
+            ComprobanteFactura cf = inv.getArgument(0);
+            cf.setIdComprobante(idGen.incrementAndGet());
+            return cf;
+        });
 
-        assertThat(res.getNumeroCompleto()).isEqualTo("F001-000009");
-        assertThat(res.getCorrelativo()).isEqualTo(9);
-        verify(facturaRepository, org.mockito.Mockito.atLeastOnce()).findTopBySerieOrderByCorrelativoDesc("F001");
-        verify(facturaRepository, org.mockito.Mockito.times(2)).save(any(ComprobanteFactura.class));
+        CountDownLatch gate = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Callable<ComprobanteFacturaResponseDTO>> tareas = List.of(
+                    () -> {
+                        gate.await(5, TimeUnit.SECONDS);
+                        return service.emitirAutomaticoPorAbono(pago1, null);
+                    },
+                    () -> {
+                        gate.await(5, TimeUnit.SECONDS);
+                        return service.emitirAutomaticoPorAbono(pago2, null);
+                    },
+                    () -> {
+                        gate.await(5, TimeUnit.SECONDS);
+                        return service.emitirAutomaticoPorLiquidacion(liq1, null);
+                    },
+                    () -> {
+                        gate.await(5, TimeUnit.SECONDS);
+                        return service.emitirAutomaticoPorLiquidacion(liq2, null);
+                    }
+            );
+            List<Future<ComprobanteFacturaResponseDTO>> futures = new ArrayList<>();
+            for (Callable<ComprobanteFacturaResponseDTO> tarea : tareas) {
+                futures.add(pool.submit(tarea));
+            }
+            gate.countDown();
+
+            List<String> numeros = new ArrayList<>();
+            for (Future<ComprobanteFacturaResponseDTO> future : futures) {
+                numeros.add(future.get(10, TimeUnit.SECONDS).getNumeroCompleto());
+            }
+
+            assertThat(numeros)
+                    .hasSize(4)
+                    .containsExactlyInAnyOrder("F001-000001", "F001-000002", "F001-000003", "F001-000004");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

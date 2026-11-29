@@ -2,7 +2,6 @@ package pe.sga.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +29,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 @RequiredArgsConstructor
@@ -37,7 +38,9 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
 
     private static final BigDecimal FACTOR_IGV = new BigDecimal("1.18");
     private static final BigDecimal DEFAULT_TC = new BigDecimal("3.7500");
-    private static final int MAX_REINTENTOS_CORRELATIVO = 5;
+
+    private final ConcurrentHashMap<String, Object> locksPorSerie = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicInteger> correlativosPorSerie = new ConcurrentHashMap<>();
 
     private final ComprobanteFacturaRepository facturaRepository;
     private final CotizacionPagoRepository cotizacionPagoRepository;
@@ -177,7 +180,7 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
                 .observaciones("Emisión automática al aprobar abono bancario " + pago.getCodigoPago())
                 .build();
 
-        ComprobanteFactura guardada = guardarConReintentoCorrelativo(cf, serie);
+        ComprobanteFactura guardada = facturaRepository.save(cf);
         auditar("EMITIR_FACTURA_ABONO", guardada.getIdComprobante(),
                 guardada.getNumeroCompleto() + " emitida para abono " + pago.getCodigoPago() + " (" + moneda + " " + total + ")");
         return mapToResponse(guardada);
@@ -264,7 +267,7 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
                 .observaciones("Emisión automática por liquidación cobrada " + lf.getCodigoLiquidacion())
                 .build();
 
-        ComprobanteFactura guardada = guardarConReintentoCorrelativo(cf, serie);
+        ComprobanteFactura guardada = facturaRepository.save(cf);
         if (lf.getNumeroFactura() == null || lf.getNumeroFactura().isBlank()) {
             lf.setNumeroFactura(guardada.getNumeroCompleto());
             liquidacionRepository.save(lf);
@@ -299,31 +302,20 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
         return cliente.getNumeroDocumento() != null && cliente.getNumeroDocumento().trim().length() == 11;
     }
 
-    private ComprobanteFactura guardarConReintentoCorrelativo(ComprobanteFactura cf, String serie) {
-        int intento = 0;
-        while (true) {
-            try {
-                return facturaRepository.save(cf);
-            } catch (DataIntegrityViolationException ex) {
-                intento++;
-                if (intento >= MAX_REINTENTOS_CORRELATIVO) {
-                    throw ex;
-                }
-                int siguiente = Math.max(siguienteCorrelativo(serie), cf.getCorrelativo() + 1);
-                siguiente = avanzarCorrelativoLibre(serie, siguiente);
-                cf.setCorrelativo(siguiente);
-                cf.setNumeroCompleto(formatearNumero(serie, siguiente));
-            }
-        }
-    }
-
     private int siguienteCorrelativo(String serie) {
-        int maxLocked = facturaRepository.findTopBySerieOrderByCorrelativoDesc(serie)
-                .map(ComprobanteFactura::getCorrelativo)
-                .orElse(0);
-        Integer maxQuery = facturaRepository.findMaxCorrelativoBySerie(serie);
-        int max = Math.max(maxLocked, maxQuery != null ? maxQuery : 0);
-        return avanzarCorrelativoLibre(serie, max + 1);
+        Object lock = locksPorSerie.computeIfAbsent(serie, k -> new Object());
+        synchronized (lock) {
+            int maxLocked = facturaRepository.findTopBySerieOrderByCorrelativoDesc(serie)
+                    .map(ComprobanteFactura::getCorrelativo)
+                    .orElse(0);
+            Integer maxQuery = facturaRepository.findMaxCorrelativoBySerie(serie);
+            int maxDb = Math.max(maxLocked, maxQuery != null ? maxQuery : 0);
+            AtomicInteger contador = correlativosPorSerie.computeIfAbsent(serie, k -> new AtomicInteger(0));
+            int base = Math.max(maxDb, contador.get());
+            int libre = avanzarCorrelativoLibre(serie, base + 1);
+            contador.set(libre);
+            return libre;
+        }
     }
 
     private int avanzarCorrelativoLibre(String serie, int inicio) {

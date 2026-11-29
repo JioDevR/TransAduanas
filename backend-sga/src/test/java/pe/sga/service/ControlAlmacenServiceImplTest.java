@@ -1,15 +1,17 @@
 package pe.sga.service;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.sga.dto.request.ControlAlmacenRequestDTO;
 import pe.sga.dto.request.ControlAlmacenSalidaDTO;
 import pe.sga.dto.response.ControlAlmacenResponseDTO;
+import pe.sga.entity.Cliente;
 import pe.sga.entity.ControlAlmacen;
 import pe.sga.entity.Expediente;
 import pe.sga.entity.enums.CanalSunat;
@@ -25,128 +27,243 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
-@DisplayName("Pruebas Unitarias - ControlAlmacenServiceImpl")
 @Tag("unitaria")
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Pruebas unitarias de ControlAlmacenServiceImpl")
 class ControlAlmacenServiceImplTest {
 
     @Mock
     private ControlAlmacenRepository controlAlmacenRepository;
-
     @Mock
     private ExpedienteRepository expedienteRepository;
+    @Mock
+    private IAuditoriaService auditoriaService;
 
-    @InjectMocks
-    private ControlAlmacenServiceImpl almacenService;
+    private ControlAlmacenServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ControlAlmacenServiceImpl(controlAlmacenRepository, expedienteRepository);
+        service.setAuditoriaService(auditoriaService);
+    }
+
+    private Expediente crearExpediente(Integer id, CanalSunat canal) {
+        return Expediente.builder()
+                .idExpediente(id)
+                .codigoExpediente("EXP-2026-0001")
+                .numeroDam("118-2026-10-001122")
+                .canalSunat(canal)
+                .cliente(Cliente.builder().idCliente(1).razonSocial("Logística Global S.A.C.").build())
+                .build();
+    }
+
+    private ControlAlmacen crearControl(Integer id, String estado, LocalDateTime ingreso, LocalDate limite) {
+        return ControlAlmacen.builder()
+                .idControlAlmacen(id)
+                .expediente(crearExpediente(10, CanalSunat.VERDE))
+                .depositoTemporal("DP World Callao")
+                .ubicacionBahia("Bahía A-12")
+                .tipoIngreso("DIRECTO_VERDE")
+                .finalidadAlmacenaje("INGRESO_IMPORTACION")
+                .fechaIngreso(ingreso)
+                .diasLibresAlmacen(15)
+                .fechaLimiteRetiro(limite)
+                .cantidadBultos(30)
+                .pesoBrutoKg(new BigDecimal("1250.50"))
+                .precintoConforme(true)
+                .autorizadoMovimiento(false)
+                .estadoAlmacen(estado)
+                .build();
+    }
 
     @Test
-    @DisplayName("Normal / Límite: ingreso con tipoIngreso nulo infiere DIRECTO_VERDE para canal VERDE y POST_INSPECCION para ROJO")
-    void registrarIngreso_tipoIngresoNulo_infiereSegunCanalSunat() {
-        Expediente expVerde = Expediente.builder().idExpediente(1).canalSunat(CanalSunat.VERDE).build();
-        Expediente expRojo = Expediente.builder().idExpediente(2).canalSunat(CanalSunat.ROJO).build();
+    @DisplayName("listarTodos con soloActivos true filtra anulados y con false consulta todos")
+    void listarTodos_soloActivosTrueYFalse_invocaConsultaCorrecta() {
+        ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", LocalDateTime.now(), LocalDate.now().plusDays(10));
+        when(controlAlmacenRepository.findByEstadoAlmacenNot("ANULADO")).thenReturn(List.of(ca));
+        when(controlAlmacenRepository.findAll()).thenReturn(List.of(ca));
 
-        when(expedienteRepository.findById(1)).thenReturn(Optional.of(expVerde));
-        when(expedienteRepository.findById(2)).thenReturn(Optional.of(expRojo));
-        when(controlAlmacenRepository.existsByExpediente_IdExpediente(anyInt())).thenReturn(false);
-        when(controlAlmacenRepository.save(any(ControlAlmacen.class))).thenAnswer(inv -> inv.getArgument(0));
+        List<ControlAlmacenResponseDTO> activos = service.listarTodos(true);
+        List<ControlAlmacenResponseDTO> todos = service.listarTodos(false);
+
+        assertThat(activos).hasSize(1);
+        assertThat(activos.get(0).getDiasRestantes()).isEqualTo(10L);
+        assertThat(todos).hasSize(1);
+        verify(controlAlmacenRepository).findByEstadoAlmacenNot("ANULADO");
+        verify(controlAlmacenRepository).findAll();
+    }
+
+    @Test
+    @DisplayName("listarPorDeposito delega búsqueda case-insensitive por depósito temporal")
+    void listarPorDeposito_nombreDeposito_retornaListaMapeada() {
+        ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", LocalDateTime.now(), LocalDate.now().plusDays(5));
+        when(controlAlmacenRepository.findByDepositoTemporalIgnoreCase("ransa")).thenReturn(List.of(ca));
+
+        List<ControlAlmacenResponseDTO> res = service.listarPorDeposito("ransa");
+
+        assertThat(res).hasSize(1);
+        assertThat(res.get(0).getClienteRazonSocial()).isEqualTo("Logística Global S.A.C.");
+    }
+
+    @Test
+    @DisplayName("buscarPorId y buscarPorExpediente inexistentes lanzan ResourceNotFoundException")
+    void buscar_inexistentes_lanzanResourceNotFound() {
+        when(controlAlmacenRepository.findById(99)).thenReturn(Optional.empty());
+        when(controlAlmacenRepository.findByExpediente_IdExpediente(88)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.buscarPorId(99)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.buscarPorExpediente(88)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("registrarIngreso con tipoIngreso nulo deduce DIRECTO_VERDE para canal VERDE y POST_INSPECCION para otros")
+    void registrarIngreso_tipoIngresoNulo_deduceSegunCanalSunat() {
+        Expediente expVerde = crearExpediente(10, CanalSunat.VERDE);
+        when(expedienteRepository.findById(10)).thenReturn(Optional.of(expVerde));
+        when(controlAlmacenRepository.existsByExpediente_IdExpediente(10)).thenReturn(false);
+        when(controlAlmacenRepository.save(any(ControlAlmacen.class))).thenAnswer(inv -> {
+            ControlAlmacen ca = inv.getArgument(0);
+            ca.setIdControlAlmacen(5);
+            return ca;
+        });
 
         ControlAlmacenRequestDTO dtoVerde = ControlAlmacenRequestDTO.builder()
-                .idExpediente(1)
-                .depositoTemporal("  APM Terminals Callao  ")
+                .idExpediente(10)
+                .depositoTemporal(" APM Terminals ")
+                .ubicacionBahia(null)
                 .tipoIngreso(null)
-                .diasLibresAlmacen(0) // límite 0 días libres
+                .finalidadAlmacenaje(null)
+                .diasLibresAlmacen(null)
+                .cantidadBultos(null)
+                .pesoBrutoKg(null)
+                .precintoConforme(null)
                 .build();
+
+        ControlAlmacenResponseDTO resVerde = service.registrarIngreso(dtoVerde);
+
+        assertThat(resVerde.getTipoIngreso()).isEqualTo("DIRECTO_VERDE");
+        assertThat(resVerde.getDepositoTemporal()).isEqualTo("APM Terminals");
+        assertThat(resVerde.getUbicacionBahia()).isEqualTo("Patio General");
+        assertThat(resVerde.getDiasLibresAlmacen()).isEqualTo(15);
+        assertThat(resVerde.getCantidadBultos()).isEqualTo(0);
+        assertThat(resVerde.getEstadoAlmacen()).isEqualTo("EN_CUSTODIA");
+        assertThat(resVerde.getAutorizadoMovimiento()).isFalse();
+
+        Expediente expRojo = crearExpediente(11, CanalSunat.ROJO);
+        when(expedienteRepository.findById(11)).thenReturn(Optional.of(expRojo));
+        when(controlAlmacenRepository.existsByExpediente_IdExpediente(11)).thenReturn(false);
 
         ControlAlmacenRequestDTO dtoRojo = ControlAlmacenRequestDTO.builder()
-                .idExpediente(2)
-                .depositoTemporal("Neptunia")
+                .idExpediente(11)
+                .depositoTemporal("RANSA")
                 .tipoIngreso("   ")
-                .diasLibresAlmacen(null) // default 15
+                .cantidadBultos(65)
+                .pesoBrutoKg(new BigDecimal("2500.00"))
+                .ticketPesajeVgm(" VGM-777 ")
                 .build();
 
-        ControlAlmacenResponseDTO resVerde = almacenService.registrarIngreso(dtoVerde);
-        ControlAlmacenResponseDTO resRojo = almacenService.registrarIngreso(dtoRojo);
+        ControlAlmacenResponseDTO resRojo = service.registrarIngreso(dtoRojo);
 
-        assertEquals("DIRECTO_VERDE", resVerde.getTipoIngreso());
-        assertEquals("APM Terminals Callao", resVerde.getDepositoTemporal());
-        assertEquals(LocalDate.now(), resVerde.getFechaLimiteRetiro());
-        assertEquals("EN_CUSTODIA", resVerde.getEstadoAlmacen());
-
-        assertEquals("POST_INSPECCION", resRojo.getTipoIngreso());
-        assertEquals(15, resRojo.getDiasLibresAlmacen());
-        assertEquals(LocalDate.now().plusDays(15), resRojo.getFechaLimiteRetiro());
+        assertThat(resRojo.getTipoIngreso()).isEqualTo("POST_INSPECCION");
+        assertThat(resRojo.getTicketPesajeVgm()).isEqualTo("VGM-777");
+        assertThat(resRojo.getCantidadBultos()).isEqualTo(65);
     }
 
     @Test
-    @DisplayName("Excepción: registrar ingreso duplicado o para expediente inexistente lanza excepción")
-    void registrarIngreso_duplicadoOInexistente_lanzaExcepcion() {
-        when(expedienteRepository.findById(99)).thenReturn(Optional.empty());
-        assertThrows(ResourceNotFoundException.class,
-                () -> almacenService.registrarIngreso(ControlAlmacenRequestDTO.builder().idExpediente(99).depositoTemporal("DPW").build()));
+    @DisplayName("registrarIngreso con expediente inexistente o duplicado lanza excepción")
+    void registrarIngreso_expedienteInexistenteODuplicado_lanzaExcepcion() {
+        when(expedienteRepository.findById(404)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.registrarIngreso(
+                ControlAlmacenRequestDTO.builder().idExpediente(404).depositoTemporal("A").build()))
+                .isInstanceOf(ResourceNotFoundException.class);
 
-        Expediente exp = Expediente.builder().idExpediente(1).build();
-        when(expedienteRepository.findById(1)).thenReturn(Optional.of(exp));
-        when(controlAlmacenRepository.existsByExpediente_IdExpediente(1)).thenReturn(true);
-
-        assertThrows(BadRequestException.class,
-                () -> almacenService.registrarIngreso(ControlAlmacenRequestDTO.builder().idExpediente(1).depositoTemporal("DPW").build()));
+        when(expedienteRepository.findById(10)).thenReturn(Optional.of(crearExpediente(10, CanalSunat.VERDE)));
+        when(controlAlmacenRepository.existsByExpediente_IdExpediente(10)).thenReturn(true);
+        assertThatThrownBy(() -> service.registrarIngreso(
+                ControlAlmacenRequestDTO.builder().idExpediente(10).depositoTemporal("A").build()))
+                .isInstanceOf(BadRequestException.class);
+        verify(controlAlmacenRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Excepción: actualizar registro en estado DESPACHADO o ANULADO lanza BadRequestException")
-    void actualizar_estadoBloqueado_lanzaBadRequest() {
-        ControlAlmacen despachado = ControlAlmacen.builder().idControlAlmacen(10).estadoAlmacen("DESPACHADO").build();
-        ControlAlmacen anulado = ControlAlmacen.builder().idControlAlmacen(11).estadoAlmacen("ANULADO").build();
+    @DisplayName("actualizar registro en estado DESPACHADO o ANULADO lanza BadRequestException")
+    void actualizar_despachadoOAnulado_lanzaBadRequest() {
+        LocalDateTime ahora = LocalDateTime.now();
+        when(controlAlmacenRepository.findById(1)).thenReturn(Optional.of(crearControl(1, "DESPACHADO", ahora, LocalDate.now())));
+        when(controlAlmacenRepository.findById(2)).thenReturn(Optional.of(crearControl(2, "ANULADO", ahora, LocalDate.now())));
 
-        when(controlAlmacenRepository.findById(10)).thenReturn(Optional.of(despachado));
-        when(controlAlmacenRepository.findById(11)).thenReturn(Optional.of(anulado));
-
-        ControlAlmacenRequestDTO dto = ControlAlmacenRequestDTO.builder().pesoBrutoKg(new BigDecimal("120.5")).build();
-
-        assertThrows(BadRequestException.class, () -> almacenService.actualizar(10, dto));
-        assertThrows(BadRequestException.class, () -> almacenService.actualizar(11, dto));
+        assertThatThrownBy(() -> service.actualizar(1, new ControlAlmacenRequestDTO()))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.actualizar(2, new ControlAlmacenRequestDTO()))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
-    @DisplayName("Normal / Nulo: autorizarSalida con fechaSalida nula asigna fecha actual y estado DESPACHADO")
-    void autorizarSalida_fechaNula_asignaAhoraYDespachado() {
-        ControlAlmacen ca = ControlAlmacen.builder()
-                .idControlAlmacen(20)
-                .estadoAlmacen("EN_CUSTODIA")
-                .autorizadoMovimiento(false)
-                .fechaIngreso(LocalDateTime.now().minusDays(2))
-                .build();
-
-        when(controlAlmacenRepository.findById(20)).thenReturn(Optional.of(ca));
+    @DisplayName("actualizar en estado EN_CUSTODIA recalcula fechaLimiteRetiro al cambiar diasLibresAlmacen")
+    void actualizar_enCustodia_actualizaCamposYRecalculaFechaLimite() {
+        LocalDateTime ingreso = LocalDateTime.of(2026, 11, 1, 9, 0);
+        ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", ingreso, LocalDate.of(2026, 11, 16));
+        when(controlAlmacenRepository.findById(1)).thenReturn(Optional.of(ca));
         when(controlAlmacenRepository.save(any(ControlAlmacen.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ControlAlmacenResponseDTO res = almacenService.autorizarSalida(20, ControlAlmacenSalidaDTO.builder()
-                .fechaSalida(null)
-                .observaciones("Retiro conforme")
-                .build());
+        ControlAlmacenRequestDTO dto = ControlAlmacenRequestDTO.builder()
+                .depositoTemporal(" Neptunia ")
+                .diasLibresAlmacen(20)
+                .cantidadBultos(55)
+                .precintoConforme(false)
+                .observaciones("Reestiba completada")
+                .build();
 
-        assertTrue(res.getAutorizadoMovimiento());
-        assertEquals("DESPACHADO", res.getEstadoAlmacen());
-        assertNotNull(res.getFechaSalida());
-        assertEquals("Retiro conforme", res.getObservaciones());
+        ControlAlmacenResponseDTO res = service.actualizar(1, dto);
+
+        assertThat(res.getDepositoTemporal()).isEqualTo("Neptunia");
+        assertThat(res.getFechaLimiteRetiro()).isEqualTo(LocalDate.of(2026, 11, 21));
+        assertThat(res.getCantidadBultos()).isEqualTo(55);
+        assertThat(res.getPrecintoConforme()).isFalse();
+        verify(auditoriaService).registrar(eq("ALMACEN"), eq("ACTUALIZAR_ALMACEN"), eq("CONTROL_ALMACEN"),
+                eq("1"), anyString(), eq("EXITO"));
     }
 
     @Test
-    @DisplayName("Normal / Nulo: anular cambia estado a ANULADO y listarTodos gestiona soloActivos nulo o true")
-    void anularYListarTodos_comportamientoEsperado() {
-        ControlAlmacen ca = ControlAlmacen.builder().idControlAlmacen(30).estadoAlmacen("EN_CUSTODIA").build();
-        when(controlAlmacenRepository.findById(30)).thenReturn(Optional.of(ca));
-        when(controlAlmacenRepository.findAll()).thenReturn(List.of(ca));
-        when(controlAlmacenRepository.findByEstadoAlmacenNot("ANULADO")).thenReturn(List.of());
+    @DisplayName("autorizarSalida marca autorizadoMovimiento true, estado DESPACHADO y fechaSalida")
+    void autorizarSalida_existente_cambiaADespachado() {
+        ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", LocalDateTime.now().minusDays(2), LocalDate.now().plusDays(13));
+        LocalDateTime salida = LocalDateTime.of(2026, 11, 28, 16, 0);
+        when(controlAlmacenRepository.findById(1)).thenReturn(Optional.of(ca));
+        when(controlAlmacenRepository.save(any(ControlAlmacen.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        almacenService.anular(30);
-        assertEquals("ANULADO", ca.getEstadoAlmacen());
+        ControlAlmacenResponseDTO res = service.autorizarSalida(1, ControlAlmacenSalidaDTO.builder()
+                .fechaSalida(salida)
+                .observaciones("Retiro autorizado por supervisor")
+                .build());
 
-        assertEquals(1, almacenService.listarTodos(null).size());
-        assertEquals(0, almacenService.listarTodos(true).size());
+        assertThat(res.getAutorizadoMovimiento()).isTrue();
+        assertThat(res.getEstadoAlmacen()).isEqualTo("DESPACHADO");
+        assertThat(res.getFechaSalida()).isEqualTo(salida);
+        assertThat(res.getObservaciones()).isEqualTo("Retiro autorizado por supervisor");
+    }
+
+    @Test
+    @DisplayName("anular marca estadoAlmacen como ANULADO y audita")
+    void anular_existente_marcaAnulado() {
+        ControlAlmacen ca = crearControl(1, "EN_CUSTODIA", LocalDateTime.now(), LocalDate.now().plusDays(10));
+        when(controlAlmacenRepository.findById(1)).thenReturn(Optional.of(ca));
+
+        service.anular(1);
+
+        ArgumentCaptor<ControlAlmacen> captor = ArgumentCaptor.forClass(ControlAlmacen.class);
+        verify(controlAlmacenRepository).save(captor.capture());
+        assertThat(captor.getValue().getEstadoAlmacen()).isEqualTo("ANULADO");
+        verify(auditoriaService).registrar(eq("ALMACEN"), eq("ANULAR_ALMACEN"), eq("CONTROL_ALMACEN"),
+                eq("1"), anyString(), eq("EXITO"));
     }
 }

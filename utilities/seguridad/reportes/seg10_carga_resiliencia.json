@@ -1,0 +1,23 @@
+{
+  "script": "seg10_carga_resiliencia.py",
+  "target": "http://localhost:8085",
+  "config": {
+    "workers": 20,
+    "requests": 100
+  },
+  "metricas": [],
+  "resumen": {
+    "PASS": 0,
+    "FAIL": 0,
+    "WARN": 0,
+    "SKIP": 1
+  },
+  "resultados": [
+    {
+      "id": "SEG10-CONN",
+      "estado": "SKIP",
+      "detalle": "Backend no disponible en http://localhost:8085; pruebas omitidas."
+    }
+  ],
+  "timestamp_utc": "2026-11-28T21:57:05.347726+00:00"
+}

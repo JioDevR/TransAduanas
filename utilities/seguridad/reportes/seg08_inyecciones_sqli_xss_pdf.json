@@ -1,0 +1,28 @@
+{
+  "script": "seg08_inyecciones_sqli_xss_pdf.py",
+  "target": "http://localhost:8085",
+  "sqlmap_command": "sqlmap -u http://localhost:8085/api/v1/clientes?buscar=test --headers \"Authorization: Bearer <JWT_TOKEN>\" --batch --level=2 --risk=1 --dbms=MySQL --technique=BEUST",
+  "resumen": {
+    "PASS": 0,
+    "FAIL": 0,
+    "WARN": 1,
+    "SKIP": 1
+  },
+  "resultados": [
+    {
+      "id": "PDF-SSRF-DRYRUN",
+      "estado": "WARN",
+      "detalle": "PdfRendererBuilder en ReporteJasperServiceImpl.java no configura useUriResolver() para restringir esquemas externos/internos (http://127.0.0.1:9090/metrics); riesgo potencial de SSRF si algún campo HTML sin escapar llegara a la plantilla.",
+      "archivo": "backend-sga/src/main/java/pe/sga/service/impl/ReporteJasperServiceImpl.java",
+      "payload_ssrf": "<img src=\"http://127.0.0.1:9090/metrics\"/>",
+      "useUriResolver": false,
+      "th_utext_detectado": false
+    },
+    {
+      "id": "SEG08-CONN",
+      "estado": "SKIP",
+      "detalle": "Backend no disponible en http://localhost:8085; pruebas HTTP omitidas."
+    }
+  ],
+  "timestamp_utc": "2026-11-28T21:57:05.230996+00:00"
+}

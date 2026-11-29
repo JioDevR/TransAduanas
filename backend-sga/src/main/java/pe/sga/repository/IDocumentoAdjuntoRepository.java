@@ -1,5 +1,6 @@
 package pe.sga.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import pe.sga.entity.DocumentoAdjunto;
 import pe.sga.entity.enums.EntidadDocumento;
@@ -19,6 +20,14 @@ public interface IDocumentoAdjuntoRepository extends JpaRepository<DocumentoAdju
 
     List<DocumentoAdjunto> findByEntidadTipoAndActivoTrueOrderByFechaCreacionDesc(EntidadDocumento entidadTipo);
 
+    @EntityGraph(attributePaths = {
+            "cliente",
+            "cotizacion",
+            "cotizacion.cliente",
+            "cotizacion.usuarioComercial",
+            "expediente",
+            "expediente.cliente"
+    })
     Optional<DocumentoAdjunto> findByIdDocumentoAndActivoTrue(Integer idDocumento);
 
     Optional<DocumentoAdjunto> findByNombreAlmacenadoAndActivoTrue(String nombreAlmacenado);

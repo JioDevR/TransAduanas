@@ -1,0 +1,18 @@
+{
+  "script": "seg06_rbac_y_idor.py",
+  "target": "http://localhost:8085",
+  "resumen": {
+    "PASS": 0,
+    "FAIL": 0,
+    "WARN": 0,
+    "SKIP": 1
+  },
+  "resultados": [
+    {
+      "id": "SEG06-CONN",
+      "estado": "SKIP",
+      "detalle": "Backend no disponible en http://localhost:8085; pruebas omitidas."
+    }
+  ],
+  "timestamp_utc": "2026-11-28T21:57:05.122861+00:00"
+}

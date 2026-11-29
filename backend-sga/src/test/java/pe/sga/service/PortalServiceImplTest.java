@@ -1,276 +1,876 @@
 package pe.sga.service;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import pe.sga.config.JwtTokenProvider;
+import pe.sga.dto.portal.NotificacionClienteDTO;
+import pe.sga.dto.portal.PortalAuthResponseDTO;
+import pe.sga.dto.portal.PortalCambioPasswordDTO;
+import pe.sga.dto.portal.PortalCorreccionPagoDTO;
 import pe.sga.dto.portal.PortalCotizacionDTO;
 import pe.sga.dto.portal.PortalCotizacionRechazoDTO;
+import pe.sga.dto.portal.PortalCotizacionSolicitudDTO;
 import pe.sga.dto.portal.PortalExpedienteDTO;
+import pe.sga.dto.portal.PortalExpedienteDatosClienteDTO;
 import pe.sga.dto.portal.PortalExpedienteSimpleDTO;
+import pe.sga.dto.portal.PortalLiquidacionDTO;
 import pe.sga.dto.portal.PortalObligacionPagoDTO;
+import pe.sga.dto.portal.PortalPagoAnticipoDTO;
+import pe.sga.dto.portal.PortalPerfilDTO;
 import pe.sga.dto.portal.PortalRegistroVoucherDTO;
+import pe.sga.dto.portal.PortalResumenFinancieroDTO;
+import pe.sga.dto.request.LoginRequestDTO;
+import pe.sga.dto.response.ExpedienteResponseDTO;
+import pe.sga.entity.CatalogoMercancia;
+import pe.sga.entity.CatalogoPuerto;
+import pe.sga.entity.CatalogoTipoCarga;
 import pe.sga.entity.Cliente;
+import pe.sga.entity.ComprobanteFactura;
+import pe.sga.entity.ControlAlmacen;
 import pe.sga.entity.Cotizacion;
 import pe.sga.entity.CotizacionPago;
+import pe.sga.entity.DocumentoAdjunto;
 import pe.sga.entity.Expediente;
+import pe.sga.entity.ExpedienteEvento;
+import pe.sga.entity.LiquidacionFinanciera;
 import pe.sga.entity.NotificacionCliente;
 import pe.sga.entity.Usuario;
+import pe.sga.entity.UsuarioCliente;
+import pe.sga.entity.enums.CanalSunat;
 import pe.sga.entity.enums.EstadoCotizacion;
 import pe.sga.entity.enums.EstadoExpediente;
-import pe.sga.entity.enums.RolUsuario;
+import pe.sga.entity.enums.EstadoPagoCotizacion;
+import pe.sga.entity.enums.TipoAbonoCotizacion;
 import pe.sga.exception.BadRequestException;
-import pe.sga.repository.*;
+import pe.sga.exception.ResourceNotFoundException;
+import pe.sga.repository.CatalogoMercanciaRepository;
+import pe.sga.repository.CatalogoPuertoRepository;
+import pe.sga.repository.CatalogoTipoCargaRepository;
+import pe.sga.repository.ClienteRepository;
+import pe.sga.repository.ComprobanteFacturaRepository;
+import pe.sga.repository.ControlAlmacenRepository;
+import pe.sga.repository.CotizacionPagoRepository;
+import pe.sga.repository.CotizacionRepository;
+import pe.sga.repository.ExpedienteEventoRepository;
+import pe.sga.repository.ExpedienteRepository;
+import pe.sga.repository.IDocumentoAdjuntoRepository;
+import pe.sga.repository.LiquidacionFinancieraRepository;
+import pe.sga.repository.NotificacionClienteRepository;
+import pe.sga.repository.UsuarioClienteRepository;
+import pe.sga.repository.UsuarioRepository;
+import pe.sga.service.impl.CatalogoResolucionService;
 import pe.sga.service.impl.PortalServiceImpl;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
 @Tag("unitaria")
-public class PortalServiceImplTest {
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Pruebas unitarias de PortalServiceImpl")
+class PortalServiceImplTest {
 
-    @Mock private UsuarioRepository usuarioRepository;
-    @Mock private UsuarioClienteRepository usuarioClienteRepository;
-    @Mock private ClienteRepository clienteRepository;
-    @Mock private CotizacionRepository cotizacionRepository;
-    @Mock private ExpedienteRepository expedienteRepository;
-    @Mock private CotizacionPagoRepository cotizacionPagoRepository;
-    @Mock private LiquidacionFinancieraRepository liquidacionFinancieraRepository;
-    @Mock private ControlAlmacenRepository controlAlmacenRepository;
-    @Mock private CatalogoMercanciaRepository mercanciaRepository;
-    @Mock private CatalogoTipoCargaRepository tipoCargaRepository;
-    @Mock private CatalogoPuertoRepository puertoRepository;
-    @Mock private IDocumentoAdjuntoRepository documentoRepository;
-    @Mock private NotificacionClienteRepository notificacionClienteRepository;
-    @Mock private PasswordEncoder passwordEncoder;
-    @Mock private JwtTokenProvider tokenProvider;
+    @Mock
+    private UsuarioRepository usuarioRepository;
+    @Mock
+    private UsuarioClienteRepository usuarioClienteRepository;
+    @Mock
+    private ClienteRepository clienteRepository;
+    @Mock
+    private CotizacionRepository cotizacionRepository;
+    @Mock
+    private ExpedienteRepository expedienteRepository;
+    @Mock
+    private CotizacionPagoRepository cotizacionPagoRepository;
+    @Mock
+    private LiquidacionFinancieraRepository liquidacionFinancieraRepository;
+    @Mock
+    private ControlAlmacenRepository controlAlmacenRepository;
+    @Mock
+    private CatalogoMercanciaRepository mercanciaRepository;
+    @Mock
+    private CatalogoTipoCargaRepository tipoCargaRepository;
+    @Mock
+    private CatalogoPuertoRepository puertoRepository;
+    @Mock
+    private IDocumentoAdjuntoRepository documentoRepository;
+    @Mock
+    private NotificacionClienteRepository notificacionClienteRepository;
+    @Mock
+    private PasswordEncoder passwordEncoder;
+    @Mock
+    private JwtTokenProvider tokenProvider;
+    @Mock
+    private ExpedienteEventoRepository expedienteEventoRepository;
+    @Mock
+    private CatalogoResolucionService catalogoResolucionService;
+    @Mock
+    private IAuditoriaService auditoriaService;
+    @Mock
+    private ComprobanteFacturaRepository comprobanteFacturaRepository;
 
     @InjectMocks
     private PortalServiceImpl portalService;
 
     private Cliente cliente;
-    private Cotizacion cotizacion;
+    private UsuarioCliente usuarioCliente;
 
     @BeforeEach
     void setUp() {
+        portalService.setExpedienteEventoRepository(expedienteEventoRepository);
+        portalService.setCatalogoResolucionService(catalogoResolucionService);
+        portalService.setAuditoriaService(auditoriaService);
+        portalService.setComprobanteFacturaRepository(comprobanteFacturaRepository);
+
         cliente = Cliente.builder()
                 .idCliente(10)
-                .razonSocial("Importadora Lima SAC")
                 .numeroDocumento("20123456789")
+                .razonSocial("Importaciones Andinas S.A.C.")
+                .contactoRepresentante("Luis Paredes")
+                .direccionFiscal("Av. Argentina 500")
+                .correoContacto("luis@andinas.pe")
+                .telefonoContacto("999000111")
+                .estadoCliente("CLIENTE")
+                .estadoActivo(true)
                 .build();
 
-        cotizacion = Cotizacion.builder()
-                .idCotizacion(55)
-                .codigoCotizacion("COT-2026-0055")
+        usuarioCliente = UsuarioCliente.builder()
+                .idUsuarioCliente(50)
+                .cliente(cliente)
+                .username("20123456789")
+                .passwordHash("hashed-pw")
+                .estadoActivo(true)
+                .debeCambiarPassword(true)
+                .build();
+    }
+
+    @Test
+    @DisplayName("autenticarCliente con credenciales válidas por RUC genera token y actualiza último acceso")
+    void autenticarCliente_credencialesValidas_retornaTokenYActualizaUltimoAcceso() {
+        LoginRequestDTO req = LoginRequestDTO.builder()
+                .username(" 20123456789 ")
+                .password("Secret123")
+                .build();
+
+        when(usuarioClienteRepository.findByUsername("20123456789")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("20123456789")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCliente_NumeroDocumento("20123456789")).thenReturn(List.of(usuarioCliente));
+        when(passwordEncoder.matches("Secret123", "hashed-pw")).thenReturn(true);
+        when(tokenProvider.generateTokenForPortal(usuarioCliente)).thenReturn("jwt-portal-token");
+
+        PortalAuthResponseDTO res = portalService.autenticarCliente(req);
+
+        assertThat(res.getToken()).isEqualTo("jwt-portal-token");
+        assertThat(res.getTokenType()).isEqualTo("Bearer");
+        assertThat(res.getIdCliente()).isEqualTo(10);
+        assertThat(res.getRuc()).isEqualTo("20123456789");
+        assertThat(res.getDebeCambiarPassword()).isTrue();
+        assertThat(usuarioCliente.getUltimoAcceso()).isNotNull();
+        verify(usuarioClienteRepository).save(usuarioCliente);
+        verify(auditoriaService).registrarConActor(eq("20123456789"), eq("CLIENTE_PORTAL"),
+                eq("PORTAL_B2B"), eq("LOGIN_PORTAL_EXITOSO"), eq("USUARIO_CLIENTE"), eq("50"), anyString(), eq("EXITO"));
+    }
+
+    @Test
+    @DisplayName("autenticarCliente con usuario inexistente, inactivo o clave incorrecta lanza BadCredentialsException")
+    void autenticarCliente_cuentaInvalida_lanzaBadCredentialsException() {
+        LoginRequestDTO req = LoginRequestDTO.builder().username("noexiste").password("123").build();
+        when(usuarioClienteRepository.findByUsername("noexiste")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("noexiste")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCliente_NumeroDocumento("noexiste")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> portalService.autenticarCliente(req))
+                .isInstanceOf(BadCredentialsException.class);
+
+        usuarioCliente.setEstadoActivo(false);
+        when(usuarioClienteRepository.findByUsername("20123456789")).thenReturn(Optional.of(usuarioCliente));
+        assertThatThrownBy(() -> portalService.autenticarCliente(new LoginRequestDTO("20123456789", "123")))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("inactiva");
+
+        usuarioCliente.setEstadoActivo(true);
+        cliente.setEstadoActivo(false);
+        assertThatThrownBy(() -> portalService.autenticarCliente(new LoginRequestDTO("20123456789", "123")))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("empresa cliente");
+
+        cliente.setEstadoActivo(true);
+        when(passwordEncoder.matches("bad", "hashed-pw")).thenReturn(false);
+        assertThatThrownBy(() -> portalService.autenticarCliente(new LoginRequestDTO("20123456789", "bad")))
+                .isInstanceOf(BadCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("obtenerPerfil y obtenerUsuarioClientePorUsername mapean y resuelven usuario B2B")
+    void obtenerPerfilYUsuario_datosValidos_retornaPerfilCorrecto() {
+        PortalPerfilDTO perfil = portalService.obtenerPerfil(usuarioCliente);
+
+        assertThat(perfil.getIdUsuario()).isEqualTo(50);
+        assertThat(perfil.getRuc()).isEqualTo("20123456789");
+        assertThat(perfil.getRazonSocial()).isEqualTo("Importaciones Andinas S.A.C.");
+        assertThat(perfil.getDebeCambiarPassword()).isTrue();
+
+        when(usuarioClienteRepository.findByUsername("desconocido")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("desconocido")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCliente_NumeroDocumento("desconocido")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> portalService.obtenerUsuarioClientePorUsername("desconocido"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("buscarCotizacionPorId con cotización de otra empresa lanza ResourceNotFoundException")
+    void buscarCotizacionPorId_otraEmpresa_lanzaResourceNotFoundException() {
+        Cliente otroCliente = Cliente.builder().idCliente(999).build();
+        Cotizacion cot = Cotizacion.builder().idCotizacion(1).cliente(otroCliente).build();
+        when(cotizacionRepository.findById(1)).thenReturn(Optional.of(cot));
+
+        assertThatThrownBy(() -> portalService.buscarCotizacionPorId(10, 1))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("no pertenece");
+    }
+
+    @Test
+    @DisplayName("solicitarCotizacion crea solicitud sin asignar en PENDIENTE y normaliza transporte")
+    void solicitarCotizacion_conTransporteYCatalogos_creaCotizacionPendiente() {
+        PortalCotizacionSolicitudDTO dto = PortalCotizacionSolicitudDTO.builder()
+                .idMercancia(1)
+                .idTipoCarga(2)
+                .idPuertoEnvio(3)
+                .idPuertoDestino(4)
+                .regimenAduanero("importacion_definitiva")
+                .servicioTransporte(true)
+                .origenDepartamento(" callao ")
+                .origenProvincia(" callao ")
+                .destinoDepartamento(" lima ")
+                .destinoProvincia(" miraflores ")
+                .valorFob(new BigDecimal("15000.129"))
+                .montoFleteEstimado(new BigDecimal("1200.5"))
+                .validezDias(null)
+                .observaciones("Carga urgente")
+                .build();
+
+        String expectedCode = String.format("COT-%d-0001", LocalDate.now().getYear());
+
+        when(clienteRepository.findById(10)).thenReturn(Optional.of(cliente));
+        when(cotizacionRepository.count()).thenReturn(0L);
+        when(cotizacionRepository.existsByCodigoCotizacion(expectedCode)).thenReturn(false);
+        when(mercanciaRepository.findById(1)).thenReturn(Optional.of(CatalogoMercancia.builder().idMercancia(1).nombre("Textiles").build()));
+        when(tipoCargaRepository.findById(2)).thenReturn(Optional.of(CatalogoTipoCarga.builder().idTipoCarga(2).nombre("LCL").build()));
+        when(puertoRepository.findById(3)).thenReturn(Optional.of(CatalogoPuerto.builder().idPuerto(3).nombre("Miami").build()));
+        when(puertoRepository.findById(4)).thenReturn(Optional.of(CatalogoPuerto.builder().idPuerto(4).nombre("Callao").build()));
+        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(inv -> {
+            Cotizacion c = inv.getArgument(0);
+            c.setIdCotizacion(300);
+            return c;
+        });
+
+        PortalCotizacionDTO res = portalService.solicitarCotizacion(10, dto, 50);
+
+        assertThat(res.getIdCotizacion()).isEqualTo(300);
+        assertThat(res.getCodigoCotizacion()).isEqualTo(expectedCode);
+        assertThat(res.getEstado()).isEqualTo("PENDIENTE");
+        assertThat(res.getIdUsuarioComercial()).isNull();
+        assertThat(res.getValidezDias()).isEqualTo(15);
+        assertThat(res.getValorFob()).isEqualByComparingTo("15000.13");
+        assertThat(res.getOrigenDepartamento()).isEqualTo("CALLAO");
+        assertThat(res.getDestinoProvincia()).isEqualTo("MIRAFLORES");
+        assertThat(res.getObservaciones()).contains("Solicitud generada desde el Portal del Cliente: Carga urgente");
+
+        verify(catalogoResolucionService).enriquecerCotizacion(any(Cotizacion.class));
+        verify(auditoriaService).registrar(eq("PORTAL_B2B"), eq("SOLICITAR_COTIZACION_PORTAL"),
+                eq("COTIZACION"), eq("300"), anyString(), eq("EXITO"));
+    }
+
+    @Test
+    @DisplayName("aceptarCotizacion en estado APROBADA actualiza saldo pendiente y observaciones")
+    void aceptarCotizacion_aprobadaSinAceptacionPrevia_aceptaCorrectamente() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(20)
+                .codigoCotizacion("COT-2026-0020")
                 .cliente(cliente)
                 .estado(EstadoCotizacion.APROBADA)
                 .estadoPago("SIN_PAGO")
-                .totalCotizado(new BigDecimal("1500.00"))
+                .totalCotizado(new BigDecimal("2500.00"))
                 .totalAbonado(BigDecimal.ZERO)
-                .saldoPendiente(new BigDecimal("1500.00"))
+                .observaciones("Aprobada")
                 .build();
+
+        when(cotizacionRepository.findById(20)).thenReturn(Optional.of(cot));
+        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PortalCotizacionDTO res = portalService.aceptarCotizacion(10, 20);
+
+        assertThat(res.getAceptadaPorCliente()).isTrue();
+        assertThat(res.getSaldoPendiente()).isEqualByComparingTo("2500.00");
+        assertThat(res.getObservaciones()).contains("Aceptada formalmente por el cliente vía Portal B2B");
     }
 
     @Test
-    void aceptarCotizacion_mantieneEstadoPagoSinPagoHastaRegistroDeVoucher() {
-        when(cotizacionRepository.findById(55)).thenReturn(Optional.of(cotizacion));
-        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(i -> i.getArgument(0));
+    @DisplayName("aceptarCotizacion no aprobada o ya aceptada lanza BadRequestException")
+    void aceptarCotizacion_estadoInvalidoOYaAceptada_lanzaBadRequestException() {
+        Cotizacion pendiente = Cotizacion.builder().idCotizacion(21).cliente(cliente).estado(EstadoCotizacion.PENDIENTE).build();
+        Cotizacion yaAceptada = Cotizacion.builder()
+                .idCotizacion(22).cliente(cliente).estado(EstadoCotizacion.APROBADA)
+                .observaciones("Aceptada formalmente por el cliente vía Portal B2B").build();
 
-        PortalCotizacionDTO dto = portalService.aceptarCotizacion(10, 55);
+        when(cotizacionRepository.findById(21)).thenReturn(Optional.of(pendiente));
+        when(cotizacionRepository.findById(22)).thenReturn(Optional.of(yaAceptada));
 
-        assertEquals("SIN_PAGO", dto.getEstadoPago());
-        assertTrue(dto.getAceptadaPorCliente());
-        assertEquals(new BigDecimal("1500.00"), dto.getSaldoPendiente());
-        assertTrue(dto.getObservaciones().contains("Aceptada formalmente por el cliente"));
+        assertThatThrownBy(() -> portalService.aceptarCotizacion(10, 21))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> portalService.aceptarCotizacion(10, 22))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("aceptada previamente");
     }
 
     @Test
-    void registrarVoucherPago_usaFindFirstByOrderByIdUsuarioAscCuandoNoHayComercial() {
-        Usuario fallback = Usuario.builder()
-                .idUsuario(1)
-                .username("admin")
-                .rol(RolUsuario.ADMINISTRADOR_TI)
+    @DisplayName("rechazarCotizacion con acción OBSERVAR devuelve a OBSERVADA y con RECHAZAR marca RECHAZADA")
+    void rechazarCotizacion_observarORechazar_actualizaEstadoSegunAccion() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(25)
+                .codigoCotizacion("COT-2026-0025")
+                .cliente(cliente)
+                .estado(EstadoCotizacion.APROBADA)
+                .totalAbonado(BigDecimal.ZERO)
                 .build();
 
-        when(cotizacionRepository.findById(55)).thenReturn(Optional.of(cotizacion));
-        when(usuarioRepository.findFirstByOrderByIdUsuarioAsc()).thenReturn(Optional.of(fallback));
-        when(cotizacionPagoRepository.save(any(CotizacionPago.class))).thenAnswer(i -> {
-            CotizacionPago p = i.getArgument(0);
-            p.setIdPago(100);
-            return p;
+        when(cotizacionRepository.findById(25)).thenReturn(Optional.of(cot));
+        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PortalCotizacionDTO observada = portalService.rechazarCotizacion(10, 25,
+                new PortalCotizacionRechazoDTO("Ajustar flete", "OBSERVAR"));
+        assertThat(observada.getEstado()).isEqualTo("OBSERVADA");
+        assertThat(observada.getMotivoObservacion()).contains("[Solicitud de ajuste B2B]");
+
+        cot.setEstado(EstadoCotizacion.APROBADA);
+        PortalCotizacionDTO rechazada = portalService.rechazarCotizacion(10, 25,
+                new PortalCotizacionRechazoDTO("Muy caro", "RECHAZAR"));
+        assertThat(rechazada.getEstado()).isEqualTo("RECHAZADA");
+        assertThat(rechazada.getMotivoObservacion()).contains("[Rechazada por cliente B2B]");
+    }
+
+    @Test
+    @DisplayName("rechazarCotizacion con abonos previos lanza BadRequestException")
+    void rechazarCotizacion_conAbonosPrevios_lanzaBadRequestException() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(26).cliente(cliente).estado(EstadoCotizacion.APROBADA)
+                .totalAbonado(new BigDecimal("100.00")).build();
+        when(cotizacionRepository.findById(26)).thenReturn(Optional.of(cot));
+
+        assertThatThrownBy(() -> portalService.rechazarCotizacion(10, 26, new PortalCotizacionRechazoDTO()))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("listarExpedientes mapea datos de almacén, eventos y transporte solicitado")
+    void listarExpedientes_conAlmacenYTransporte_mapeaCompleto() {
+        Expediente exp = Expediente.builder()
+                .idExpediente(70)
+                .codigoExpediente("EXP-2026-0070")
+                .cliente(cliente)
+                .estadoExpediente(EstadoExpediente.EN_TRAMITE)
+                .canalSunat(CanalSunat.VERDE)
+                .transporteSolicitado(true)
+                .transporteTipoTraslado("LOCAL")
+                .transporteDireccionLlegada("Av. Industrial 900")
+                .build();
+        ControlAlmacen almacen = ControlAlmacen.builder()
+                .idControlAlmacen(1)
+                .expediente(exp)
+                .depositoTemporal("NEPTUNIA")
+                .fechaLimiteRetiro(LocalDate.now().plusDays(5))
+                .estadoAlmacen("EN_CUSTODIA")
+                .build();
+        ExpedienteEvento evento = ExpedienteEvento.builder()
+                .idEvento(1).codigoEstado("NUMERADO").titulo("DAM Numerada").fechaEvento(LocalDateTime.now()).build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(expedienteRepository.findByCliente_IdCliente(10)).thenReturn(List.of(exp));
+        when(controlAlmacenRepository.findByExpediente_IdExpedienteIn(List.of(70))).thenReturn(List.of(almacen));
+        when(expedienteEventoRepository.findByExpediente_IdExpedienteOrderByFechaEventoAscIdEventoAsc(70))
+                .thenReturn(List.of(evento));
+
+        List<PortalExpedienteDTO> res = portalService.listarExpedientes(10);
+
+        assertThat(res).hasSize(1);
+        PortalExpedienteDTO dto = res.get(0);
+        assertThat(dto.getTieneAlmacen()).isTrue();
+        assertThat(dto.getDepositoTemporal()).isEqualTo("NEPTUNIA");
+        assertThat(dto.getDiasRestantesAlmacen()).isEqualTo(5L);
+        assertThat(dto.getTieneTransporte()).isTrue();
+        assertThat(dto.getEstadoTransporte()).isEqualTo("SOLICITADO");
+        assertThat(dto.getEventos()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("crearExpedienteSimple genera expediente, evento inicial y notificación cuando tiene pago aprobado")
+    void crearExpedienteSimple_cotizacionAprobadaYPagada_creaExpedienteYEvento() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(40)
+                .codigoCotizacion("COT-2026-0040")
+                .cliente(cliente)
+                .estado(EstadoCotizacion.APROBADA)
+                .estadoPago("ADELANTO_APROBADO")
+                .regimenAduanero("IMPORTACION_DEFINITIVA")
+                .build();
+        PortalExpedienteSimpleDTO dto = PortalExpedienteSimpleDTO.builder()
+                .idCotizacion(40)
+                .contactoExteriorNombre("John Doe")
+                .contactoExteriorTelefono("+1-555-1234")
+                .contactoExteriorCorreo("john@supplier.com")
+                .numeroContenedor("MSKU1234567")
+                .build();
+
+        String expectedExp = String.format("EXP-%d-0001", LocalDate.now().getYear());
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(clienteRepository.findById(10)).thenReturn(Optional.of(cliente));
+        when(cotizacionRepository.findById(40)).thenReturn(Optional.of(cot));
+        when(expedienteRepository.existsByCotizacion_IdCotizacion(40)).thenReturn(false);
+        when(expedienteRepository.count()).thenReturn(0L);
+        when(expedienteRepository.existsByCodigoExpediente(expectedExp)).thenReturn(false);
+        when(expedienteRepository.save(any(Expediente.class))).thenAnswer(inv -> {
+            Expediente e = inv.getArgument(0);
+            e.setIdExpediente(700);
+            return e;
         });
 
-        PortalRegistroVoucherDTO req = PortalRegistroVoucherDTO.builder()
-                .tipoObligacion("ANTICIPO_COTIZACION")
-                .idReferencia(55)
+        PortalExpedienteDTO res = portalService.crearExpedienteSimple(10, dto, 50);
+
+        assertThat(res.getIdExpediente()).isEqualTo(700);
+        assertThat(res.getCodigoExpediente()).isEqualTo(expectedExp);
+        assertThat(res.getPendienteAsignacionAgente()).isTrue();
+        assertThat(res.getContactoExteriorNombre()).isEqualTo("John Doe");
+
+        verify(expedienteEventoRepository).save(any(ExpedienteEvento.class));
+        verify(notificacionClienteRepository).save(any(NotificacionCliente.class));
+    }
+
+    @Test
+    @DisplayName("crearExpedienteSimple sin pago aprobado o con expediente existente lanza BadRequestException")
+    void crearExpedienteSimple_sinPagoOExpedienteDuplicado_lanzaBadRequestException() {
+        Cotizacion sinPago = Cotizacion.builder()
+                .idCotizacion(41).cliente(cliente).estado(EstadoCotizacion.APROBADA).estadoPago("SIN_PAGO").build();
+        Cotizacion conExp = Cotizacion.builder()
+                .idCotizacion(42).codigoCotizacion("COT-42").cliente(cliente).estado(EstadoCotizacion.APROBADA).estadoPago("PAGADO_TOTAL").build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(cotizacionRepository.findById(41)).thenReturn(Optional.of(sinPago));
+        when(cotizacionPagoRepository.existsByCotizacion_IdCotizacionAndEstadoPago(41, EstadoPagoCotizacion.APROBADO))
+                .thenReturn(false);
+        when(cotizacionRepository.findById(42)).thenReturn(Optional.of(conExp));
+        when(expedienteRepository.existsByCotizacion_IdCotizacion(42)).thenReturn(true);
+
+        assertThatThrownBy(() -> portalService.crearExpedienteSimple(10,
+                PortalExpedienteSimpleDTO.builder().idCotizacion(41).contactoExteriorNombre("A").build(), 50))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("anticipo");
+
+        assertThatThrownBy(() -> portalService.crearExpedienteSimple(10,
+                PortalExpedienteSimpleDTO.builder().idCotizacion(42).contactoExteriorNombre("A").build(), 50))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Ya existe un expediente");
+    }
+
+    @Test
+    @DisplayName("actualizarDatosClienteExpediente actualiza contacto exterior y bloquea expedientes cerrados")
+    void actualizarDatosClienteExpediente_abiertoOCerrado_actualizaOBloquea() {
+        Expediente abierto = Expediente.builder()
+                .idExpediente(80).codigoExpediente("EXP-80").cliente(cliente)
+                .estadoExpediente(EstadoExpediente.EN_TRAMITE).build();
+        Expediente cerrado = Expediente.builder()
+                .idExpediente(81).cliente(cliente).estadoExpediente(EstadoExpediente.CERRADO).build();
+
+        when(expedienteRepository.findById(80)).thenReturn(Optional.of(abierto));
+        when(expedienteRepository.findById(81)).thenReturn(Optional.of(cerrado));
+        when(expedienteRepository.save(any(Expediente.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PortalExpedienteDatosClienteDTO dto = PortalExpedienteDatosClienteDTO.builder()
+                .contactoExteriorNombre(" Jane Smith ")
+                .contactoExteriorTelefono("999")
+                .contactoExteriorCorreo("jane@ext.com")
+                .numeroContenedor("CONT-1")
+                .naveViaje("MSC V1")
+                .build();
+
+        PortalExpedienteDTO res = portalService.actualizarDatosClienteExpediente(10, 80, dto);
+        assertThat(res.getContactoExteriorNombre()).isEqualTo("Jane Smith");
+        assertThat(res.getNumeroContenedor()).isEqualTo("CONT-1");
+
+        assertThatThrownBy(() -> portalService.actualizarDatosClienteExpediente(10, 81, dto))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("obtenerExpedienteParaInformePdf retorna datos de conformidad o falla si no pertenece")
+    void obtenerExpedienteParaInformePdf_propioYAgeno_retornaOFalla() {
+        Expediente exp = Expediente.builder()
+                .idExpediente(85)
+                .codigoExpediente("EXP-85")
+                .cliente(cliente)
+                .numeroDam("118-2026-10-0001")
+                .canalSunat(CanalSunat.VERDE)
+                .receptorConformidadNombre("Carlos")
+                .build();
+        when(expedienteRepository.findById(85)).thenReturn(Optional.of(exp));
+
+        ExpedienteResponseDTO res = portalService.obtenerExpedienteParaInformePdf(10, 85);
+        assertThat(res.getNumeroDam()).isEqualTo("118-2026-10-0001");
+        assertThat(res.getReceptorConformidadNombre()).isEqualTo("Carlos");
+
+        assertThatThrownBy(() -> portalService.obtenerExpedienteParaInformePdf(999, 85))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("obtenerResumenFinanciero consolida totales de cotizaciones, liquidaciones y contadores")
+    void obtenerResumenFinanciero_conMovimientos_consolidaTotales() {
+        Cotizacion c1 = Cotizacion.builder()
+                .estado(EstadoCotizacion.APROBADA)
+                .totalCotizado(new BigDecimal("1000.00"))
+                .totalAbonado(new BigDecimal("400.00"))
+                .saldoPendiente(new BigDecimal("600.00"))
+                .build();
+        Cotizacion c2Anulada = Cotizacion.builder()
+                .estado(EstadoCotizacion.ANULADA)
+                .totalCotizado(BigDecimal.ZERO)
+                .build();
+        LiquidacionFinanciera liq = LiquidacionFinanciera.builder()
+                .totalGeneralPen(new BigDecimal("3750.00"))
+                .totalGeneralUsd(new BigDecimal("1000.00"))
+                .montoDetraccion(new BigDecimal("450.00"))
+                .build();
+        Expediente expActivo = Expediente.builder().estadoExpediente(EstadoExpediente.EN_TRAMITE).build();
+        Expediente expCerrado = Expediente.builder().estadoExpediente(EstadoExpediente.CERRADO).build();
+        CotizacionPago pagoPend = CotizacionPago.builder().estadoPago(EstadoPagoCotizacion.PENDIENTE_REVISION).build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(cotizacionRepository.findByCliente_IdCliente(10)).thenReturn(List.of(c1, c2Anulada));
+        when(liquidacionFinancieraRepository.findByExpediente_Cliente_IdCliente(10)).thenReturn(List.of(liq));
+        when(expedienteRepository.findByCliente_IdCliente(10)).thenReturn(List.of(expActivo, expCerrado));
+        when(cotizacionPagoRepository.findByCotizacion_Cliente_IdClienteOrderByFechaRegistroDesc(10))
+                .thenReturn(List.of(pagoPend));
+
+        PortalResumenFinancieroDTO res = portalService.obtenerResumenFinanciero(10);
+
+        assertThat(res.getTotalCotizadoUsd()).isEqualByComparingTo("1000.00");
+        assertThat(res.getTotalAbonadoUsd()).isEqualByComparingTo("400.00");
+        assertThat(res.getSaldoPendienteUsd()).isEqualByComparingTo("600.00");
+        assertThat(res.getTotalLiquidacionesPen()).isEqualByComparingTo("3750.00");
+        assertThat(res.getTotalDetraccionesPen()).isEqualByComparingTo("450.00");
+        assertThat(res.getCotizacionesActivas()).isEqualTo(1L);
+        assertThat(res.getExpedientesEnTransito()).isEqualTo(1L);
+        assertThat(res.getPagosPendientesRevision()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("listarObligacionesPendientes incluye anticipos aceptados y expedientes con saldo")
+    void listarObligacionesPendientes_conAnticipoAceptadoYExpediente_retornaObligaciones() {
+        Cotizacion cotAnticipo = Cotizacion.builder()
+                .idCotizacion(1)
+                .codigoCotizacion("COT-1")
+                .estado(EstadoCotizacion.APROBADA)
+                .observaciones("Aceptada formalmente por el cliente")
+                .totalCotizado(new BigDecimal("1000.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .saldoPendiente(new BigDecimal("1000.00"))
+                .estadoPago("SIN_PAGO")
+                .fechaEmision(LocalDate.now())
+                .build();
+        Cotizacion cotNoAceptada = Cotizacion.builder()
+                .idCotizacion(2)
+                .codigoCotizacion("COT-2")
+                .estado(EstadoCotizacion.APROBADA)
+                .estadoPago("SIN_PAGO")
+                .totalCotizado(new BigDecimal("500.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .build();
+        Cotizacion cotConExp = Cotizacion.builder()
+                .idCotizacion(3)
+                .codigoCotizacion("COT-3")
+                .estado(EstadoCotizacion.APROBADA)
+                .totalCotizado(new BigDecimal("2000.00"))
+                .totalAbonado(new BigDecimal("800.00"))
+                .saldoPendiente(new BigDecimal("1200.00"))
+                .estadoPago("ADELANTO_APROBADO")
+                .build();
+        Expediente exp = Expediente.builder()
+                .idExpediente(30)
+                .codigoExpediente("EXP-30")
+                .cotizacion(cotConExp)
+                .canalSunat(CanalSunat.NARANJA)
+                .build();
+        LiquidacionFinanciera liq = LiquidacionFinanciera.builder()
+                .idLiquidacion(5)
+                .expediente(exp)
+                .totalGeneralUsd(new BigDecimal("300.00"))
+                .build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(cotizacionRepository.findByCliente_IdCliente(10)).thenReturn(List.of(cotAnticipo, cotNoAceptada, cotConExp));
+        when(expedienteRepository.findByCliente_IdCliente(10)).thenReturn(List.of(exp));
+        when(liquidacionFinancieraRepository.findByExpediente_Cliente_IdCliente(10)).thenReturn(List.of(liq));
+
+        List<PortalObligacionPagoDTO> res = portalService.listarObligacionesPendientes(10);
+
+        assertThat(res).hasSize(2);
+        assertThat(res.get(0).getTipoObligacion()).isEqualTo("ANTICIPO_COTIZACION");
+        assertThat(res.get(0).getMontoSugeridoAnticipoUsd()).isEqualByComparingTo("350.00");
+        assertThat(res.get(1).getTipoObligacion()).isEqualTo("EXPEDIENTE_HEREDADO");
+        assertThat(res.get(1).getSaldoPendienteUsd()).isEqualByComparingTo("1500.00");
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago para LIQUIDACION_EXPEDIENTE actualiza liquidación a EN_CONCILIACION")
+    void registrarVoucherPago_liquidacionExpediente_actualizaEstadoEnConciliacion() {
+        Expediente exp = Expediente.builder().idExpediente(10).cliente(cliente).build();
+        LiquidacionFinanciera liq = LiquidacionFinanciera.builder()
+                .idLiquidacion(9)
+                .codigoLiquidacion("LIQ-2026-0009")
+                .expediente(exp)
+                .tipoCambio(new BigDecimal("3.8000"))
+                .build();
+        DocumentoAdjunto doc = DocumentoAdjunto.builder().idDocumento(55).nombreOriginal("voucher.jpg").build();
+
+        PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("LIQUIDACION_EXPEDIENTE")
+                .idReferencia(9)
                 .montoAbonado(new BigDecimal("500.00"))
                 .metodoPago("TRANSFERENCIA")
                 .bancoOrigen("BCP")
                 .bancoDestino("BBVA")
-                .numeroOperacion("OP-998877")
-                .fechaOperacion(LocalDate.now())
+                .numeroOperacion("OP-LIQ-1")
+                .fechaOperacion(LocalDate.of(2026, 6, 10))
+                .idDocumentoComprobante(55)
                 .build();
 
-        portalService.registrarVoucherPago(10, req, 20);
+        when(liquidacionFinancieraRepository.findById(9)).thenReturn(Optional.of(liq));
+        when(documentoRepository.findById(55)).thenReturn(Optional.of(doc));
 
-        verify(usuarioRepository, times(1)).findFirstByOrderByIdUsuarioAsc();
-        verify(usuarioRepository, never()).findAll();
-        assertEquals("PENDIENTE_REVISION", cotizacion.getEstadoPago());
+        PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dto, 50);
+
+        assertThat(res.getCodigoPago()).isEqualTo("LIQ-PAG-9");
+        assertThat(res.getEstadoPago()).isEqualTo("PENDIENTE_REVISION");
+        assertThat(res.getMontoEquivalentePen()).isEqualByComparingTo("1900.00");
+        assertThat(liq.getEstadoPago()).isEqualTo("EN_CONCILIACION");
+        verify(liquidacionFinancieraRepository).save(liq);
     }
 
     @Test
-    void marcarNotificacionLeida_omiteGuardadoSiYaEstabaLeida() {
-        NotificacionCliente leida = NotificacionCliente.builder()
-                .idNotificacion(7)
+    @DisplayName("registrarVoucherPago valida anticipo mínimo mayor al 30% cuando es primer abono parcial")
+    void registrarVoucherPago_anticipoInicialMenorOIgualAl30PorCiento_lanzaBadRequestException() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(15)
+                .codigoCotizacion("COT-15")
+                .cliente(cliente)
+                .totalCotizado(new BigDecimal("1000.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .saldoPendiente(new BigDecimal("1000.00"))
+                .build();
+
+        PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(15)
+                .montoAbonado(new BigDecimal("300.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-1")
+                .fechaOperacion(LocalDate.now())
+                .build();
+
+        when(cotizacionRepository.findById(15)).thenReturn(Optional.of(cot));
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dto, 50))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("30%");
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago para ANTICIPO_COTIZACION válido guarda pago total y actualiza estadoPago")
+    void registrarVoucherPago_anticipoValidoQueCubreSaldo_guardaComoPagoTotal() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(16)
+                .codigoCotizacion("COT-16")
+                .cliente(cliente)
+                .totalCotizado(new BigDecimal("1000.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .saldoPendiente(new BigDecimal("1000.00"))
+                .estadoPago("SIN_PAGO")
+                .build();
+        String prefix = "PAG-COT-" + LocalDate.now().getYear() + "-";
+
+        PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(16)
+                .montoAbonado(new BigDecimal("1000.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-FULL-1")
+                .fechaOperacion(LocalDate.now())
+                .build();
+
+        when(cotizacionRepository.findById(16)).thenReturn(Optional.of(cot));
+        when(cotizacionPagoRepository.findUltimoPagoPorPrefijo(prefix)).thenReturn(Optional.empty());
+        when(cotizacionPagoRepository.count()).thenReturn(0L);
+        when(cotizacionPagoRepository.existsByCodigoPago(prefix + "0001")).thenReturn(false);
+        when(usuarioRepository.findFirstByOrderByIdUsuarioAsc()).thenReturn(Optional.of(Usuario.builder().idUsuario(1).build()));
+        when(cotizacionPagoRepository.save(any(CotizacionPago.class))).thenAnswer(inv -> {
+            CotizacionPago p = inv.getArgument(0);
+            p.setIdPago(400);
+            return p;
+        });
+
+        PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dto, 50);
+
+        assertThat(res.getIdPago()).isEqualTo(400);
+        assertThat(res.getTipoAbono()).isEqualTo(TipoAbonoCotizacion.PAGO_TOTAL.name());
+        assertThat(cot.getEstadoPago()).isEqualTo("PENDIENTE_REVISION");
+        verify(cotizacionRepository).save(cot);
+    }
+
+    @Test
+    @DisplayName("corregirPagoAnticipo subsana pago OBSERVADO y rechaza pagos ya aprobados")
+    void corregirPagoAnticipo_observadoYAprobado_subsanaORechaza() {
+        Cotizacion cot = Cotizacion.builder().idCotizacion(17).codigoCotizacion("COT-17").cliente(cliente).estadoPago("OBSERVADO").build();
+        CotizacionPago pagoObs = CotizacionPago.builder()
+                .idPago(90)
+                .cotizacion(cot)
+                .estadoPago(EstadoPagoCotizacion.OBSERVADO)
+                .build();
+        CotizacionPago pagoAprob = CotizacionPago.builder()
+                .idPago(91)
+                .cotizacion(cot)
+                .estadoPago(EstadoPagoCotizacion.APROBADO)
+                .build();
+
+        PortalCorreccionPagoDTO dto = PortalCorreccionPagoDTO.builder()
+                .montoAbonado(new BigDecimal("500.00"))
+                .moneda("USD")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BBVA")
+                .numeroOperacion("OP-FIX")
+                .fechaOperacion(LocalDate.now())
+                .observaciones("Voucher nítido")
+                .build();
+
+        when(cotizacionPagoRepository.findById(90)).thenReturn(Optional.of(pagoObs));
+        when(cotizacionPagoRepository.findById(91)).thenReturn(Optional.of(pagoAprob));
+        when(cotizacionPagoRepository.save(any(CotizacionPago.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PortalPagoAnticipoDTO res = portalService.corregirPagoAnticipo(10, 90, dto, 50);
+        assertThat(res.getEstadoPago()).isEqualTo("PENDIENTE_REVISION");
+        assertThat(res.getObservacionFinanzas()).contains("Subsanado por cliente");
+
+        assertThatThrownBy(() -> portalService.corregirPagoAnticipo(10, 91, dto, 50))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("listarAnticipos y listarLiquidaciones incluyen datos de factura emitida")
+    void listarAnticiposYLiquidaciones_conComprobantes_mapeaNumeroFactura() {
+        Cotizacion cot = Cotizacion.builder().idCotizacion(1).codigoCotizacion("COT-1").build();
+        CotizacionPago pago = CotizacionPago.builder().idPago(11).cotizacion(cot).codigoPago("PAG-1").build();
+        Expediente exp = Expediente.builder().idExpediente(2).codigoExpediente("EXP-2").build();
+        LiquidacionFinanciera liq = LiquidacionFinanciera.builder().idLiquidacion(22).codigoLiquidacion("LIQ-22").expediente(exp).build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(cotizacionPagoRepository.findByCotizacion_Cliente_IdClienteOrderByFechaRegistroDesc(10)).thenReturn(List.of(pago));
+        when(liquidacionFinancieraRepository.findByExpediente_Cliente_IdCliente(10)).thenReturn(List.of(liq));
+        when(comprobanteFacturaRepository.findFirstByPagoCotizacion_IdPagoAndEstadoOrderByIdComprobanteDesc(11, "EMITIDA"))
+                .thenReturn(Optional.of(ComprobanteFactura.builder().idComprobante(1).numeroCompleto("F001-1").tipoComprobante("FACTURA").build()));
+        when(comprobanteFacturaRepository.findFirstByLiquidacion_IdLiquidacionAndEstadoOrderByIdComprobanteDesc(22, "EMITIDA"))
+                .thenReturn(Optional.of(ComprobanteFactura.builder().idComprobante(2).numeroCompleto("F001-2").build()));
+
+        List<PortalPagoAnticipoDTO> anticipos = portalService.listarAnticipos(10);
+        List<PortalLiquidacionDTO> liquidaciones = portalService.listarLiquidaciones(10);
+
+        assertThat(anticipos).hasSize(1);
+        assertThat(anticipos.get(0).getNumeroFacturaEmitida()).isEqualTo("F001-1");
+        assertThat(liquidaciones).hasSize(1);
+        assertThat(liquidaciones.get(0).getNumeroFactura()).isEqualTo("F001-2");
+    }
+
+    @Test
+    @DisplayName("cambiarPassword actualiza hash, desactiva flag de cambio obligatorio y emite notificación")
+    void cambiarPassword_datosValidos_actualizaYNotifica() {
+        PortalCambioPasswordDTO dto = new PortalCambioPasswordDTO("Old123", "New456!");
+
+        when(passwordEncoder.matches("Old123", "hashed-pw")).thenReturn(true);
+        when(passwordEncoder.matches("New456!", "hashed-pw")).thenReturn(false);
+        when(passwordEncoder.encode("New456!")).thenReturn("new-hashed-pw");
+        when(clienteRepository.findById(10)).thenReturn(Optional.of(cliente));
+
+        portalService.cambiarPassword(usuarioCliente, dto);
+
+        assertThat(usuarioCliente.getPasswordHash()).isEqualTo("new-hashed-pw");
+        assertThat(usuarioCliente.getDebeCambiarPassword()).isFalse();
+        verify(usuarioClienteRepository).save(usuarioCliente);
+        verify(notificacionClienteRepository).save(any(NotificacionCliente.class));
+    }
+
+    @Test
+    @DisplayName("cambiarPassword falla si contraseña actual es incorrecta o nueva es idéntica")
+    void cambiarPassword_actualIncorrectaOIdentica_lanzaBadRequestException() {
+        when(passwordEncoder.matches("Wrong", "hashed-pw")).thenReturn(false);
+        assertThatThrownBy(() -> portalService.cambiarPassword(usuarioCliente,
+                new PortalCambioPasswordDTO("Wrong", "New123")))
+                .isInstanceOf(BadRequestException.class);
+
+        when(passwordEncoder.matches("Old123", "hashed-pw")).thenReturn(true);
+        assertThatThrownBy(() -> portalService.cambiarPassword(usuarioCliente,
+                new PortalCambioPasswordDTO("Old123", "Old123")))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("gestión de notificaciones lista, cuenta, marca como leída y valida cliente")
+    void notificaciones_operacionesVarias_funcionanCorrectamente() {
+        NotificacionCliente notif = NotificacionCliente.builder()
+                .idNotificacion(5)
                 .cliente(cliente)
                 .titulo("Aviso")
                 .mensaje("Detalle")
-                .leido(true)
+                .tipo("PAGO")
+                .leido(false)
+                .fechaCreacion(LocalDateTime.now())
                 .build();
 
         when(clienteRepository.existsById(10)).thenReturn(true);
-        when(notificacionClienteRepository.findByCliente_IdClienteAndIdNotificacion(10, 7))
-                .thenReturn(Optional.of(leida));
+        when(notificacionClienteRepository.findByCliente_IdClienteOrderByFechaCreacionDesc(10)).thenReturn(List.of(notif));
+        when(notificacionClienteRepository.countByCliente_IdClienteAndLeidoFalse(10)).thenReturn(1L);
+        when(notificacionClienteRepository.findByCliente_IdClienteAndIdNotificacion(10, 5)).thenReturn(Optional.of(notif));
 
-        portalService.marcarNotificacionLeida(10, 7);
+        List<NotificacionClienteDTO> lista = portalService.listarNotificaciones(10);
+        long noLeidas = portalService.contarNotificacionesNoLeidas(10);
+        portalService.marcarNotificacionLeida(10, 5);
+        portalService.marcarTodasNotificacionesLeidas(10);
 
-        verify(notificacionClienteRepository, never()).save(any());
-    }
+        assertThat(lista).hasSize(1);
+        assertThat(noLeidas).isEqualTo(1L);
+        assertThat(notif.getLeido()).isTrue();
+        verify(notificacionClienteRepository).save(notif);
+        verify(notificacionClienteRepository).marcarTodasLeidasPorCliente(10);
 
-    @Test
-    void registrarVoucherPago_rechazaAnticipoMenorOIgualAl30PorCiento() {
-        when(cotizacionRepository.findById(55)).thenReturn(Optional.of(cotizacion));
-
-        PortalRegistroVoucherDTO req = PortalRegistroVoucherDTO.builder()
-                .tipoObligacion("ANTICIPO_COTIZACION")
-                .idReferencia(55)
-                .montoAbonado(new BigDecimal("450.00")) // exactamente 30% de 1500
-                .metodoPago("TRANSFERENCIA")
-                .bancoOrigen("BCP")
-                .bancoDestino("BCP Dolares")
-                .numeroOperacion("OP-3000")
-                .fechaOperacion(LocalDate.now())
-                .build();
-
-        assertThrows(BadRequestException.class, () -> portalService.registrarVoucherPago(10, req, 20));
-        verify(cotizacionPagoRepository, never()).save(any());
-    }
-
-    @Test
-    void rechazarCotizacion_cambiaEstadoYMotivoCuandoNoTienePagos() {
-        when(cotizacionRepository.findById(55)).thenReturn(Optional.of(cotizacion));
-        when(cotizacionRepository.save(any(Cotizacion.class))).thenAnswer(i -> i.getArgument(0));
-
-        PortalCotizacionDTO dto = portalService.rechazarCotizacion(10, 55,
-                PortalCotizacionRechazoDTO.builder().accion("OBSERVAR").motivo("Ajustar flete").build());
-
-        assertEquals("OBSERVADA", dto.getEstado());
-        assertTrue(dto.getMotivoObservacion().contains("Ajustar flete"));
-    }
-
-    @Test
-    void listarObligacionesPendientes_soloMuestraCotizacionTrasAceptacionDelCliente() {
-        when(clienteRepository.existsById(10)).thenReturn(true);
-        when(cotizacionRepository.findByCliente_IdCliente(10)).thenReturn(List.of(cotizacion));
-        when(expedienteRepository.findByCliente_IdCliente(10)).thenReturn(List.of());
-        when(liquidacionFinancieraRepository.findByExpediente_Cliente_IdCliente(10)).thenReturn(List.of());
-
-        List<PortalObligacionPagoDTO> antes = portalService.listarObligacionesPendientes(10);
-        assertTrue(antes.isEmpty());
-
-        cotizacion.setObservaciones("Aceptada formalmente por el cliente vía Portal B2B el 2026-11-24");
-        List<PortalObligacionPagoDTO> despues = portalService.listarObligacionesPendientes(10);
-        assertEquals(1, despues.size());
-        assertEquals("ANTICIPO_COTIZACION", despues.get(0).getTipoObligacion());
-    }
-
-    @Test
-    void buscarExpedientePorId_incluyeRegimenAduaneroDeCotizacion() {
-        cotizacion.setRegimenAduanero("EXPORTACION_DEFINITIVA");
-        cotizacion.setServicioTransporte(true);
-        Expediente exp = Expediente.builder()
-                .idExpediente(88)
-                .codigoExpediente("EXP-2026-0088")
-                .cliente(cliente)
-                .cotizacion(cotizacion)
-                .estadoExpediente(EstadoExpediente.ASIGNADO)
-                .build();
-
-        when(expedienteRepository.findById(88)).thenReturn(Optional.of(exp));
-        when(controlAlmacenRepository.findByExpediente_IdExpediente(88)).thenReturn(Optional.empty());
-
-        PortalExpedienteDTO res = portalService.buscarExpedientePorId(10, 88);
-        assertEquals("EXPORTACION_DEFINITIVA", res.getRegimenAduanero());
-        assertEquals(Boolean.TRUE, res.getServicioTransporte());
-        assertEquals(Boolean.FALSE, res.getTieneTransporte());
-    }
-
-    @Test
-    void buscarExpedientePorId_incluyeSolicitudTransporteExternoCuandoFueRegistrada() {
-        cotizacion.setServicioTransporte(true);
-        Expediente exp = Expediente.builder()
-                .idExpediente(89)
-                .codigoExpediente("EXP-2026-0089")
-                .cliente(cliente)
-                .cotizacion(cotizacion)
-                .estadoExpediente(EstadoExpediente.LEVANTE_AUTORIZADO)
-                .transporteSolicitado(true)
-                .transporteTipoTraslado("ENTREGA_IMPORTACION")
-                .transporteDireccionPartida("DP World Callao")
-                .transporteDireccionLlegada("Av. Industrial 500")
-                .transporteDistritoLlegada("Ate")
-                .build();
-
-        when(expedienteRepository.findById(89)).thenReturn(Optional.of(exp));
-        when(controlAlmacenRepository.findByExpediente_IdExpediente(89)).thenReturn(Optional.empty());
-
-        PortalExpedienteDTO res = portalService.buscarExpedientePorId(10, 89);
-        assertEquals(Boolean.TRUE, res.getTieneTransporte());
-        assertEquals("SOLICITADO", res.getEstadoTransporte());
-        assertEquals("Av. Industrial 500", res.getDireccionLlegada());
-        assertEquals("Ate", res.getDistritoLlegada());
-    }
-
-    @Test
-    void crearExpedienteSimple_creaExpedientePendienteDeAsignacionDeAgente() {
-        cotizacion.setEstadoPago("ADELANTO_APROBADO");
-        when(clienteRepository.existsById(10)).thenReturn(true);
-        when(clienteRepository.findById(10)).thenReturn(Optional.of(cliente));
-        when(cotizacionRepository.findById(55)).thenReturn(Optional.of(cotizacion));
-        when(expedienteRepository.existsByCotizacion_IdCotizacion(55)).thenReturn(false);
-        when(expedienteRepository.count()).thenReturn(4L);
-        when(expedienteRepository.existsByCodigoExpediente(any())).thenReturn(false);
-        when(expedienteRepository.save(any(Expediente.class))).thenAnswer(i -> {
-            Expediente ex = i.getArgument(0);
-            ex.setIdExpediente(99);
-            return ex;
-        });
-        when(controlAlmacenRepository.findByExpediente_IdExpediente(99)).thenReturn(Optional.empty());
-
-        PortalExpedienteSimpleDTO req = PortalExpedienteSimpleDTO.builder()
-                .idCotizacion(55)
-                .contactoExteriorNombre("Shenzhen Mobile Export")
-                .contactoExteriorTelefono("+86 755 123456")
-                .contactoExteriorCorreo("sales@shenzhen.cn")
-                .build();
-
-        PortalExpedienteDTO res = portalService.crearExpedienteSimple(10, req, 20);
-
-        assertEquals(99, res.getIdExpediente());
-        assertTrue(res.getPendienteAsignacionAgente());
-        assertEquals("Shenzhen Mobile Export", res.getContactoExteriorNombre());
-        verify(notificacionClienteRepository, times(1)).save(any(NotificacionCliente.class));
+        assertThatThrownBy(() -> portalService.listarNotificaciones(null))
+                .isInstanceOf(BadRequestException.class);
     }
 }

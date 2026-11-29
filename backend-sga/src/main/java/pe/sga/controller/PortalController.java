@@ -371,6 +371,9 @@ public class PortalController {
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal UsuarioCliente usuarioCliente) {
         Integer idCliente = resolverIdCliente(usuarioCliente);
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Debe adjuntar un archivo de comprobante válido y no vacío");
+        }
         List<DocumentoResponseDTO> docs = documentoService.subirDocumentos(
                 List.of(file),
                 CategoriaDocumento.GENERAL,
@@ -379,6 +382,9 @@ public class PortalController {
                 idCliente,
                 null
         );
+        if (docs == null || docs.isEmpty()) {
+            throw new BadRequestException("Debe adjuntar un archivo de comprobante válido y no vacío");
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponseDTO.ok("Voucher almacenado exitosamente", docs.get(0)));
     }

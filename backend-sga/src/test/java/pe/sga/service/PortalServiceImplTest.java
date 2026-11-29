@@ -9,6 +9,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import pe.sga.config.JwtTokenProvider;
@@ -649,7 +650,7 @@ class PortalServiceImplTest {
                 .expediente(exp)
                 .tipoCambio(new BigDecimal("3.8000"))
                 .build();
-        DocumentoAdjunto doc = DocumentoAdjunto.builder().idDocumento(55).nombreOriginal("voucher.jpg").build();
+        DocumentoAdjunto doc = DocumentoAdjunto.builder().idDocumento(55).nombreOriginal("voucher.jpg").cliente(cliente).activo(true).build();
 
         PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
                 .tipoObligacion("LIQUIDACION_EXPEDIENTE")
@@ -664,7 +665,7 @@ class PortalServiceImplTest {
                 .build();
 
         when(liquidacionFinancieraRepository.findById(9)).thenReturn(Optional.of(liq));
-        when(documentoRepository.findById(55)).thenReturn(Optional.of(doc));
+        when(documentoRepository.findByIdDocumentoAndActivoTrue(55)).thenReturn(Optional.of(doc));
 
         PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dto, 50);
 
@@ -782,6 +783,121 @@ class PortalServiceImplTest {
 
         assertThatThrownBy(() -> portalService.corregirPagoAnticipo(10, 91, dto, 50))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago con documento de otro cliente lanza AccessDeniedException en liquidación y anticipo")
+    void registrarVoucherPago_documentoDeOtroCliente_lanzaAccessDeniedOException() {
+        Cliente otroCliente = Cliente.builder().idCliente(999).razonSocial("Otra Empresa S.A.C.").build();
+        DocumentoAdjunto docAjeno = DocumentoAdjunto.builder()
+                .idDocumento(88)
+                .nombreOriginal("voucher-ajeno.pdf")
+                .cliente(otroCliente)
+                .activo(true)
+                .build();
+
+        Expediente expPropio = Expediente.builder().idExpediente(10).cliente(cliente).build();
+        LiquidacionFinanciera liqPropia = LiquidacionFinanciera.builder()
+                .idLiquidacion(9)
+                .codigoLiquidacion("LIQ-2026-0009")
+                .expediente(expPropio)
+                .tipoCambio(new BigDecimal("3.8000"))
+                .build();
+
+        PortalRegistroVoucherDTO dtoLiq = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("LIQUIDACION_EXPEDIENTE")
+                .idReferencia(9)
+                .montoAbonado(new BigDecimal("500.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoOrigen("BCP")
+                .bancoDestino("BBVA")
+                .numeroOperacion("OP-IDOR-1")
+                .fechaOperacion(LocalDate.of(2026, 6, 10))
+                .idDocumentoComprobante(88)
+                .build();
+
+        when(liquidacionFinancieraRepository.findById(9)).thenReturn(Optional.of(liqPropia));
+        when(documentoRepository.findByIdDocumentoAndActivoTrue(88)).thenReturn(Optional.of(docAjeno));
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoLiq, 50))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(liquidacionFinancieraRepository, never()).save(any());
+
+        Cotizacion cotPropia = Cotizacion.builder()
+                .idCotizacion(16)
+                .codigoCotizacion("COT-16")
+                .cliente(cliente)
+                .totalCotizado(new BigDecimal("1000.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .saldoPendiente(new BigDecimal("1000.00"))
+                .estadoPago("SIN_PAGO")
+                .build();
+
+        PortalRegistroVoucherDTO dtoCot = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(16)
+                .montoAbonado(new BigDecimal("1000.00"))
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-IDOR-2")
+                .fechaOperacion(LocalDate.now())
+                .idDocumentoComprobante(88)
+                .build();
+
+        when(cotizacionRepository.findById(16)).thenReturn(Optional.of(cotPropia));
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoCot, 50))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(cotizacionPagoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("corregirPagoAnticipo con documento inactivo o de otro cliente lanza excepción")
+    void corregirPagoAnticipo_documentoInactivoOAieno_lanzaExcepcion() {
+        Cotizacion cot = Cotizacion.builder().idCotizacion(17).codigoCotizacion("COT-17").cliente(cliente).estadoPago("OBSERVADO").build();
+        CotizacionPago pagoObs = CotizacionPago.builder()
+                .idPago(90)
+                .cotizacion(cot)
+                .estadoPago(EstadoPagoCotizacion.OBSERVADO)
+                .build();
+
+        Cliente otroCliente = Cliente.builder().idCliente(999).build();
+        DocumentoAdjunto docAjeno = DocumentoAdjunto.builder()
+                .idDocumento(88)
+                .nombreOriginal("ajeno.pdf")
+                .cliente(otroCliente)
+                .activo(true)
+                .build();
+
+        PortalCorreccionPagoDTO dtoInactivo = PortalCorreccionPagoDTO.builder()
+                .montoAbonado(new BigDecimal("500.00"))
+                .moneda("USD")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BBVA")
+                .numeroOperacion("OP-FIX-1")
+                .fechaOperacion(LocalDate.now())
+                .idDocumentoComprobante(777)
+                .build();
+
+        PortalCorreccionPagoDTO dtoAjeno = PortalCorreccionPagoDTO.builder()
+                .montoAbonado(new BigDecimal("500.00"))
+                .moneda("USD")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BBVA")
+                .numeroOperacion("OP-FIX-2")
+                .fechaOperacion(LocalDate.now())
+                .idDocumentoComprobante(88)
+                .build();
+
+        when(cotizacionPagoRepository.findById(90)).thenReturn(Optional.of(pagoObs));
+        when(documentoRepository.findByIdDocumentoAndActivoTrue(777)).thenReturn(Optional.empty());
+        when(documentoRepository.findByIdDocumentoAndActivoTrue(88)).thenReturn(Optional.of(docAjeno));
+
+        assertThatThrownBy(() -> portalService.corregirPagoAnticipo(10, 90, dtoInactivo, 50))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> portalService.corregirPagoAnticipo(10, 90, dtoAjeno, 50))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(cotizacionPagoRepository, never()).save(any());
     }
 
     @Test

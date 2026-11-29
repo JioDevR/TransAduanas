@@ -3,6 +3,7 @@ package pe.sga.service.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import pe.sga.exception.BadRequestException;
 import pe.sga.exception.ResourceNotFoundException;
 import pe.sga.repository.*;
 import pe.sga.service.IAuditoriaService;
+import pe.sga.service.IDocumentoService;
 import pe.sga.service.IPortalService;
 
 import java.math.BigDecimal;
@@ -58,9 +60,15 @@ public class PortalServiceImpl implements IPortalService {
     private final JwtTokenProvider tokenProvider;
 
     private IAuditoriaService auditoriaService;
+    private IDocumentoService documentoService;
     private ComprobanteFacturaRepository comprobanteFacturaRepository;
     private ExpedienteEventoRepository expedienteEventoRepository;
     private CatalogoResolucionService catalogoResolucionService;
+
+    @Autowired(required = false)
+    public void setDocumentoService(IDocumentoService documentoService) {
+        this.documentoService = documentoService;
+    }
 
     @Autowired(required = false)
     public void setExpedienteEventoRepository(ExpedienteEventoRepository expedienteEventoRepository) {
@@ -721,10 +729,7 @@ public class PortalServiceImpl implements IPortalService {
                 throw new BadRequestException("La liquidación indicada no corresponde a su empresa");
             }
 
-            DocumentoAdjunto documentoVoucher = null;
-            if (dto.getIdDocumentoComprobante() != null) {
-                documentoVoucher = documentoRepository.findById(dto.getIdDocumentoComprobante()).orElse(null);
-            }
+            DocumentoAdjunto documentoVoucher = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
 
             liquidacion.setMetodoPago(dto.getMetodoPago());
             liquidacion.setBancoDestino(dto.getBancoDestino());
@@ -808,10 +813,7 @@ public class PortalServiceImpl implements IPortalService {
 
         BigDecimal montoEquivalentePen = montoUsd.multiply(tipoCambio).setScale(2, RoundingMode.HALF_UP);
 
-        DocumentoAdjunto comprobante = null;
-        if (dto.getIdDocumentoComprobante() != null) {
-            comprobante = documentoRepository.findById(dto.getIdDocumentoComprobante()).orElse(null);
-        }
+        DocumentoAdjunto comprobante = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
 
         TipoAbonoCotizacion tipoAbono = (cotizacion.getSaldoPendiente() != null
                 && dto.getMontoAbonado().compareTo(cotizacion.getSaldoPendiente()) >= 0)
@@ -889,10 +891,8 @@ public class PortalServiceImpl implements IPortalService {
         pago.setFechaOperacion(dto.getFechaOperacion());
 
         if (dto.getIdDocumentoComprobante() != null) {
-            DocumentoAdjunto nuevoDoc = documentoRepository.findById(dto.getIdDocumentoComprobante()).orElse(null);
-            if (nuevoDoc != null) {
-                pago.setDocumentoComprobante(nuevoDoc);
-            }
+            DocumentoAdjunto nuevoDoc = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
+            pago.setDocumentoComprobante(nuevoDoc);
         }
 
         // Subsanación del pago: regresa a la bandeja de pendientes de revisión del Contador
@@ -1297,5 +1297,32 @@ public class PortalServiceImpl implements IPortalService {
                 .enlace(n.getEnlace())
                 .fechaCreacion(n.getFechaCreacion())
                 .build();
+    }
+
+    /**
+     * Resuelve un documento activo por ID y valida que pertenezca al cliente autenticado
+     * (por relación directa o mediante cotización/expediente/comprobante asociado).
+     */
+    private DocumentoAdjunto resolverYValidarDocumentoCliente(Integer idCliente, Integer idDocumento) {
+        if (idDocumento == null) {
+            return null;
+        }
+        DocumentoAdjunto doc = documentoRepository.findByIdDocumentoAndActivoTrue(idDocumento)
+                .orElseThrow(() -> new ResourceNotFoundException("Documento de comprobante no encontrado con ID: " + idDocumento));
+
+        if (documentoService != null) {
+            documentoService.validarPropiedadDocumentoCliente(idCliente, doc);
+        } else {
+            boolean pertenece = (doc.getCliente() != null && idCliente != null
+                        && idCliente.equals(doc.getCliente().getIdCliente()))
+                    || (doc.getCotizacion() != null && doc.getCotizacion().getCliente() != null && idCliente != null
+                        && idCliente.equals(doc.getCotizacion().getCliente().getIdCliente()))
+                    || (doc.getExpediente() != null && doc.getExpediente().getCliente() != null && idCliente != null
+                        && idCliente.equals(doc.getExpediente().getCliente().getIdCliente()));
+            if (!pertenece) {
+                throw new AccessDeniedException("Acceso denegado: el documento solicitado no pertenece a su empresa");
+            }
+        }
+        return doc;
     }
 }

@@ -24,12 +24,29 @@ import pe.sga.service.IDocumentoService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/documentos")
 @RequiredArgsConstructor
 @PreAuthorize("isAuthenticated()")
 public class DocumentoController {
+
+    private static final Set<String> MIME_PREVIEW_SEGUROS = Set.of(
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+    );
+
+    private static final Set<String> MIME_DESCARGA_PELIGROSOS = Set.of(
+            "text/html",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "application/javascript",
+            "text/javascript"
+    );
 
     private final IDocumentoService documentoService;
 
@@ -109,12 +126,7 @@ public class DocumentoController {
         validarAccesoLecturaDocumento(principal, entidad);
 
         Resource resource = documentoService.descargarArchivo(id);
-        String encodedFilename = URLEncoder.encode(entidad.getNombreOriginal(), StandardCharsets.UTF_8).replace("+", "%20");
-
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(entidad.getFormatoMime()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + entidad.getNombreOriginal() + "\"; filename*=UTF-8''" + encodedFilename)
-                .body(resource);
+        return construirRespuestaArchivo(entidad, resource, false);
     }
 
     @GetMapping("/{id}/preview")
@@ -126,12 +138,7 @@ public class DocumentoController {
         validarAccesoLecturaDocumento(principal, entidad);
 
         Resource resource = documentoService.descargarArchivo(id);
-        String encodedFilename = URLEncoder.encode(entidad.getNombreOriginal(), StandardCharsets.UTF_8).replace("+", "%20");
-
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(entidad.getFormatoMime()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + entidad.getNombreOriginal() + "\"; filename*=UTF-8''" + encodedFilename)
-                .body(resource);
+        return construirRespuestaArchivo(entidad, resource, true);
     }
 
     @DeleteMapping("/{id}")
@@ -156,6 +163,62 @@ public class DocumentoController {
             documentoService.validarAccesoDocumentoComercial(usuario, entidad, true);
         } else {
             throw new AccessDeniedException("No autorizado para acceder al documento");
+        }
+    }
+
+    private ResponseEntity<Resource> construirRespuestaArchivo(DocumentoAdjunto entidad, Resource resource, boolean inlineSolicitado) {
+        String nombreSeguro = sanitizarNombreParaHeader(entidad.getNombreOriginal());
+        String encodedFilename = URLEncoder.encode(nombreSeguro, StandardCharsets.UTF_8).replace("+", "%20");
+        String baseMime = extraerMimeBase(entidad.getFormatoMime());
+
+        String disposition;
+        MediaType mediaType;
+        if (inlineSolicitado) {
+            boolean esPreviewSeguro = MIME_PREVIEW_SEGUROS.contains(baseMime);
+            disposition = esPreviewSeguro ? "inline" : "attachment";
+            mediaType = esPreviewSeguro ? MediaType.parseMediaType(baseMime) : MediaType.APPLICATION_OCTET_STREAM;
+        } else {
+            disposition = "attachment";
+            mediaType = parseMediaTypeSeguroDescarga(baseMime);
+        }
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        disposition + "; filename=\"" + nombreSeguro + "\"; filename*=UTF-8''" + encodedFilename)
+                .body(resource);
+    }
+
+    private String sanitizarNombreParaHeader(String nombreOriginal) {
+        if (nombreOriginal == null || nombreOriginal.isBlank()) {
+            return "documento";
+        }
+        String limpio = nombreOriginal
+                .replaceAll("[\\r\\n\\u0000-\\u001F\\u007F]", "")
+                .replace("\"", "_")
+                .replace("\\", "_")
+                .trim();
+        return limpio.isEmpty() ? "documento" : limpio;
+    }
+
+    private String extraerMimeBase(String formatoMime) {
+        if (formatoMime == null || formatoMime.isBlank()) {
+            return "";
+        }
+        int semiIdx = formatoMime.indexOf(';');
+        String base = semiIdx >= 0 ? formatoMime.substring(0, semiIdx) : formatoMime;
+        return base.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private MediaType parseMediaTypeSeguroDescarga(String baseMime) {
+        if (baseMime.isEmpty() || MIME_DESCARGA_PELIGROSOS.contains(baseMime)) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+        try {
+            return MediaType.parseMediaType(baseMime);
+        } catch (IllegalArgumentException ex) {
+            return MediaType.APPLICATION_OCTET_STREAM;
         }
     }
 }

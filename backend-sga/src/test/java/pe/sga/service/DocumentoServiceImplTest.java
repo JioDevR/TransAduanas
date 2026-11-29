@@ -24,6 +24,7 @@ import pe.sga.entity.Usuario;
 import pe.sga.entity.enums.CategoriaDocumento;
 import pe.sga.entity.enums.EntidadDocumento;
 import pe.sga.entity.enums.RolUsuario;
+import pe.sga.exception.BadRequestException;
 import pe.sga.exception.ResourceNotFoundException;
 import pe.sga.repository.ClienteRepository;
 import pe.sga.repository.CotizacionPagoRepository;
@@ -447,5 +448,67 @@ class DocumentoServiceImplTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatCode(() -> documentoService.validarAccesoDocumentoComercial(usuarioAdmin, docSinAsesor, false))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("subirDocumentos rechaza extensiones peligrosas, sin extensión y doble extensión peligrosa con BadRequestException")
+    void subirDocumentos_extensionPeligrosaHtmlOSvg_lanzaBadRequest() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioAdmin));
+
+        List<MockMultipartFile> archivosPeligrosos = List.of(
+                new MockMultipartFile("files", "xss.html", "text/html", "<html><script>alert(1)</script></html>".getBytes()),
+                new MockMultipartFile("files", "vector.svg", "image/svg+xml", "<svg onload='alert(1)'/>".getBytes()),
+                new MockMultipartFile("files", "script.js", "application/javascript", "alert(1)".getBytes()),
+                new MockMultipartFile("files", "payload.exe", "application/octet-stream", "MZ".getBytes()),
+                new MockMultipartFile("files", "sinextension", "application/octet-stream", "abc".getBytes()),
+                new MockMultipartFile("files", "doble.html.pdf", "application/pdf", "%PDF-1.4".getBytes())
+        );
+
+        for (MockMultipartFile peligroso : archivosPeligrosos) {
+            assertThatThrownBy(() -> documentoService.subirDocumentos(
+                    List.of(peligroso), CategoriaDocumento.GENERAL, "Test", EntidadDocumento.GENERAL, null, 1))
+                    .isInstanceOf(BadRequestException.class);
+        }
+        verify(storageService, never()).store(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("subirDocumentos normaliza formatoMime seguro a partir de la extensión permitida ignorando Content-Type falsificado")
+    void subirDocumentos_mimeFalsificadoEnPdf_normalizaMimeSeguro() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioAdmin));
+        when(storageService.store(any(), anyString())).thenAnswer(inv -> {
+            MockMultipartFile f = inv.getArgument(0);
+            return "general/2026/01/" + f.getOriginalFilename();
+        });
+        when(documentoRepository.save(any(DocumentoAdjunto.class))).thenAnswer(inv -> {
+            DocumentoAdjunto d = inv.getArgument(0);
+            d.setIdDocumento(700);
+            return d;
+        });
+
+        java.util.Map<String, String> casos = java.util.Map.ofEntries(
+                java.util.Map.entry("doc.PDF", "application/pdf"),
+                java.util.Map.entry("img.png", "image/png"),
+                java.util.Map.entry("foto.jpg", "image/jpeg"),
+                java.util.Map.entry("foto.jpeg", "image/jpeg"),
+                java.util.Map.entry("foto.webp", "image/webp"),
+                java.util.Map.entry("archivo.doc", "application/msword"),
+                java.util.Map.entry("archivo.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+                java.util.Map.entry("hoja.xls", "application/vnd.ms-excel"),
+                java.util.Map.entry("hoja.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+                java.util.Map.entry("datos.csv", "text/csv"),
+                java.util.Map.entry("nota.txt", "text/plain")
+        );
+
+        for (var entry : casos.entrySet()) {
+            MockMultipartFile spoofed = new MockMultipartFile(
+                    "files", entry.getKey(), "text/html", "contenido-valido".getBytes());
+
+            List<DocumentoResponseDTO> res = documentoService.subirDocumentos(
+                    List.of(spoofed), CategoriaDocumento.GENERAL, "Test", EntidadDocumento.GENERAL, null, 1);
+
+            assertThat(res).hasSize(1);
+            assertThat(res.get(0).getFormatoMime()).isEqualTo(entry.getValue());
+        }
     }
 }

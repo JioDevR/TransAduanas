@@ -394,4 +394,36 @@ class PortalControllerTest {
         verify(portalService).marcarNotificacionLeida(42, 18);
         verify(portalService).marcarTodasNotificacionesLeidas(42);
     }
+
+    @Test
+    @DisplayName("subirComprobanteVoucher con archivo vacío o sin documentos guardados debe lanzar BadRequestException")
+    void subirComprobanteVoucher_archivoVacio_lanzaBadRequest() {
+        UsuarioCliente uc = crearUsuarioCliente(35, 500);
+        MultipartFile archivoVacio = mock(MultipartFile.class);
+        when(archivoVacio.isEmpty()).thenReturn(true);
+
+        BadRequestException exNull = assertThrows(BadRequestException.class,
+                () -> portalController.subirComprobanteVoucher(null, uc));
+        assertEquals("Debe adjuntar un archivo de comprobante válido y no vacío", exNull.getMessage());
+
+        BadRequestException exEmpty = assertThrows(BadRequestException.class,
+                () -> portalController.subirComprobanteVoucher(archivoVacio, uc));
+        assertEquals("Debe adjuntar un archivo de comprobante válido y no vacío", exEmpty.getMessage());
+        verifyNoInteractions(documentoService);
+
+        MultipartFile archivoNoVacio = mock(MultipartFile.class);
+        when(archivoNoVacio.isEmpty()).thenReturn(false);
+        when(documentoService.subirDocumentos(
+                List.of(archivoNoVacio),
+                CategoriaDocumento.GENERAL,
+                "Voucher de abono bancario registrado por cliente en portal B2B",
+                EntidadDocumento.CLIENTE,
+                35,
+                null
+        )).thenReturn(List.of());
+
+        BadRequestException exListaVacia = assertThrows(BadRequestException.class,
+                () -> portalController.subirComprobanteVoucher(archivoNoVacio, uc));
+        assertEquals("Debe adjuntar un archivo de comprobante válido y no vacío", exListaVacia.getMessage());
+    }
 }

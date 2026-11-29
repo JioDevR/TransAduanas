@@ -256,4 +256,66 @@ class DocumentoControllerTest {
         verify(documentoService, never()).obtenerEntidad(anyInt());
         verify(documentoService).eliminar(34);
     }
+
+    @Test
+    @DisplayName("descargar debe sanitizar comillas y saltos de línea en Content-Disposition")
+    void descargar_nombreConComillasYSaltoDeLinea_sanitizaContentDisposition() {
+        DocumentoAdjunto entidad = DocumentoAdjunto.builder()
+                .idDocumento(40)
+                .nombreOriginal("voucher\"evil\r\nX-Injected: true.pdf")
+                .formatoMime("application/pdf")
+                .build();
+        Resource resource = new ByteArrayResource("%PDF-1.4".getBytes());
+        Usuario usuario = Usuario.builder().idUsuario(2).build();
+
+        when(documentoService.obtenerEntidad(40)).thenReturn(entidad);
+        when(documentoService.descargarArchivo(40)).thenReturn(resource);
+
+        ResponseEntity<Resource> response = documentoController.descargar(40, usuario);
+
+        String cd = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(cd);
+        assertFalse(cd.contains("\r"));
+        assertFalse(cd.contains("\n"));
+        assertTrue(cd.startsWith("attachment; filename=\""));
+        assertFalse(cd.contains("voucher\"evil"));
+    }
+
+    @Test
+    @DisplayName("previsualizar debe forzar attachment y application/octet-stream si formatoMime en BD es peligroso (text/html o image/svg+xml)")
+    void previsualizar_mimePeligrosoHtmlOSvg_fuerzaAttachmentYOctetStream() {
+        UsuarioCliente uc = UsuarioCliente.builder().cliente(Cliente.builder().idCliente(15).build()).build();
+        Resource resource = new ByteArrayResource("<html>alert(1)</html>".getBytes());
+
+        DocumentoAdjunto htmlDoc = DocumentoAdjunto.builder()
+                .idDocumento(41)
+                .nombreOriginal("pagina\"maliciosa\r\n.html")
+                .formatoMime("text/html")
+                .build();
+        DocumentoAdjunto svgDoc = DocumentoAdjunto.builder()
+                .idDocumento(42)
+                .nombreOriginal("vector.svg")
+                .formatoMime("image/svg+xml")
+                .build();
+
+        when(documentoService.obtenerEntidad(41)).thenReturn(htmlDoc);
+        when(documentoService.obtenerEntidad(42)).thenReturn(svgDoc);
+        when(documentoService.descargarArchivo(41)).thenReturn(resource);
+        when(documentoService.descargarArchivo(42)).thenReturn(resource);
+
+        ResponseEntity<Resource> htmlResp = documentoController.previsualizar(41, uc);
+        assertEquals(MediaType.APPLICATION_OCTET_STREAM, htmlResp.getHeaders().getContentType());
+        String htmlCd = htmlResp.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(htmlCd);
+        assertTrue(htmlCd.startsWith("attachment;"));
+        assertFalse(htmlCd.contains("\r"));
+        assertFalse(htmlCd.contains("\n"));
+        assertFalse(htmlCd.contains("pagina\"maliciosa"));
+
+        ResponseEntity<Resource> svgResp = documentoController.previsualizar(42, uc);
+        assertEquals(MediaType.APPLICATION_OCTET_STREAM, svgResp.getHeaders().getContentType());
+        String svgCd = svgResp.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(svgCd);
+        assertTrue(svgCd.startsWith("attachment;"));
+    }
 }

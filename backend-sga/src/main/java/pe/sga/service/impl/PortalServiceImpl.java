@@ -33,6 +33,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -633,7 +634,10 @@ public class PortalServiceImpl implements IPortalService {
             if (expOpt.isPresent()) {
                 Expediente exp = expOpt.get();
                 Optional<LiquidacionFinanciera> liqOpt = Optional.ofNullable(liqByExpId.get(exp.getIdExpediente()));
-                BigDecimal liqUsd = liqOpt.map(l -> l.getTotalGeneralUsd() != null ? l.getTotalGeneralUsd() : BigDecimal.ZERO).orElse(BigDecimal.ZERO);
+                BigDecimal liqUsd = liqOpt
+                        .filter(l -> "PENDIENTE".equalsIgnoreCase(l.getEstadoPago()))
+                        .map(l -> l.getTotalGeneralUsd() != null ? l.getTotalGeneralUsd() : BigDecimal.ZERO)
+                        .orElse(BigDecimal.ZERO);
 
                 BigDecimal totalConsolidado = totalCot.add(liqUsd);
                 BigDecimal saldoConsolidado = saldoCot.add(liqUsd);
@@ -723,53 +727,7 @@ public class PortalServiceImpl implements IPortalService {
         if ("LIQUIDACION_EXPEDIENTE".equalsIgnoreCase(dto.getTipoObligacion())) {
             LiquidacionFinanciera liquidacion = liquidacionFinancieraRepository.findById(dto.getIdReferencia())
                     .orElseThrow(() -> new ResourceNotFoundException("Liquidación no encontrada con ID: " + dto.getIdReferencia()));
-
-            if (liquidacion.getExpediente() == null || liquidacion.getExpediente().getCliente() == null
-                    || !liquidacion.getExpediente().getCliente().getIdCliente().equals(idCliente)) {
-                throw new BadRequestException("La liquidación indicada no corresponde a su empresa");
-            }
-
-            DocumentoAdjunto documentoVoucher = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
-
-            liquidacion.setMetodoPago(dto.getMetodoPago());
-            liquidacion.setBancoDestino(dto.getBancoDestino());
-            liquidacion.setNumeroOperacion(dto.getNumeroOperacion());
-            liquidacion.setFechaPago(dto.getFechaOperacion().atStartOfDay());
-            liquidacion.setEstadoPago("EN_CONCILIACION");
-            if (documentoVoucher != null) {
-                liquidacion.setDocumentoVoucher(documentoVoucher);
-            }
-            liquidacion.setObservaciones((liquidacion.getObservaciones() != null ? liquidacion.getObservaciones() + " | " : "")
-                    + "Voucher registrado por cliente el " + LocalDateTime.now() + " (Banco origen: " + dto.getBancoOrigen() + ")");
-            liquidacionFinancieraRepository.save(liquidacion);
-
-            auditar("REGISTRAR_VOUCHER_PORTAL", "LIQUIDACION_FINANCIERA", liquidacion.getIdLiquidacion(),
-                    "Voucher de liquidación " + liquidacion.getCodigoLiquidacion()
-                            + " registrado en Portal B2B (op: " + dto.getNumeroOperacion() + ")");
-
-            BigDecimal tcLiq = liquidacion.getTipoCambio() != null && liquidacion.getTipoCambio().compareTo(BigDecimal.ZERO) > 0
-                    ? liquidacion.getTipoCambio()
-                    : new BigDecimal("3.7500");
-
-            return PortalPagoAnticipoDTO.builder()
-                    .codigoPago("LIQ-PAG-" + liquidacion.getIdLiquidacion())
-                    .codigoCotizacion(liquidacion.getCodigoLiquidacion())
-                    .tipoAbono("LIQUIDACION_FINAL")
-                    .montoAbonado(dto.getMontoAbonado())
-                    .moneda("USD")
-                    .tipoCambio(tcLiq)
-                    .montoEquivalentePen(dto.getMontoAbonado().multiply(tcLiq).setScale(2, RoundingMode.HALF_UP))
-                    .metodoPago(dto.getMetodoPago())
-                    .bancoOrigen(dto.getBancoOrigen())
-                    .bancoDestino(dto.getBancoDestino())
-                    .numeroOperacion(dto.getNumeroOperacion())
-                    .fechaOperacion(dto.getFechaOperacion())
-                    .estadoPago("PENDIENTE_REVISION")
-                    .idDocumentoComprobante(documentoVoucher != null ? documentoVoucher.getIdDocumento() : null)
-                    .documentoComprobanteNombre(documentoVoucher != null ? documentoVoucher.getNombreOriginal() : null)
-                    .documentoComprobanteUrl(documentoVoucher != null ? "/api/v1/documentos/" + documentoVoucher.getIdDocumento() + "/preview" : null)
-                    .fechaRegistro(LocalDateTime.now())
-                    .build();
+            return aplicarVoucherALiquidacion(liquidacion, idCliente, dto);
         }
 
         Cotizacion cotizacion;
@@ -783,6 +741,14 @@ public class PortalServiceImpl implements IPortalService {
             if (cotizacion == null) {
                 throw new BadRequestException("El expediente no tiene cotización asociada");
             }
+
+            if (calcularSaldoActualCotizacion(cotizacion).compareTo(BigDecimal.ZERO) <= 0) {
+                Optional<LiquidacionFinanciera> liqOpt = liquidacionFinancieraRepository
+                        .findByExpediente_IdExpediente(exp.getIdExpediente());
+                if (liqOpt.isPresent()) {
+                    return aplicarVoucherALiquidacion(liqOpt.get(), idCliente, dto);
+                }
+            }
         } else {
             // ANTICIPO_COTIZACION
             cotizacion = cotizacionRepository.findById(dto.getIdReferencia())
@@ -792,15 +758,24 @@ public class PortalServiceImpl implements IPortalService {
             }
         }
 
+        if (dto.getMontoAbonado() == null || dto.getMontoAbonado().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("El monto abonado debe ser mayor a 0");
+        }
+
+        String moneda = normalizarMoneda(dto.getMoneda());
         String codigoPago = generarCodigoPagoCotizacion();
         BigDecimal tipoCambio = new BigDecimal("3.7500");
-        BigDecimal montoUsd = dto.getMontoAbonado();
+        BigDecimal montoAbonado = dto.getMontoAbonado().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal montoUsd = "PEN".equals(moneda)
+                ? montoAbonado.divide(tipoCambio, 2, RoundingMode.HALF_UP)
+                : montoAbonado;
+        BigDecimal montoEquivalentePen = "PEN".equals(moneda)
+                ? montoAbonado
+                : montoAbonado.multiply(tipoCambio).setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal totalCotizado = cotizacion.getTotalCotizado() != null ? cotizacion.getTotalCotizado() : BigDecimal.ZERO;
         BigDecimal abonadoActual = cotizacion.getTotalAbonado() != null ? cotizacion.getTotalAbonado() : BigDecimal.ZERO;
-        BigDecimal saldoActual = cotizacion.getSaldoPendiente() != null
-                ? cotizacion.getSaldoPendiente()
-                : totalCotizado.subtract(abonadoActual).max(BigDecimal.ZERO);
+        BigDecimal saldoActual = calcularSaldoActualCotizacion(cotizacion);
 
         if (abonadoActual.compareTo(BigDecimal.ZERO) == 0
                 && totalCotizado.compareTo(BigDecimal.ZERO) > 0
@@ -811,12 +786,10 @@ public class PortalServiceImpl implements IPortalService {
             }
         }
 
-        BigDecimal montoEquivalentePen = montoUsd.multiply(tipoCambio).setScale(2, RoundingMode.HALF_UP);
-
         DocumentoAdjunto comprobante = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
 
         TipoAbonoCotizacion tipoAbono = (cotizacion.getSaldoPendiente() != null
-                && dto.getMontoAbonado().compareTo(cotizacion.getSaldoPendiente()) >= 0)
+                && montoUsd.compareTo(cotizacion.getSaldoPendiente()) >= 0)
                 ? TipoAbonoCotizacion.PAGO_TOTAL
                 : TipoAbonoCotizacion.ADELANTO;
 
@@ -828,8 +801,8 @@ public class PortalServiceImpl implements IPortalService {
                 .cotizacion(cotizacion)
                 .codigoPago(codigoPago)
                 .tipoAbono(tipoAbono)
-                .montoAbonado(montoUsd)
-                .moneda("USD")
+                .montoAbonado(montoAbonado)
+                .moneda(moneda)
                 .tipoCambio(tipoCambio)
                 .montoEquivalentePen(montoEquivalentePen)
                 .metodoPago(dto.getMetodoPago())
@@ -875,13 +848,15 @@ public class PortalServiceImpl implements IPortalService {
             throw new BadRequestException("Solo se pueden subsanar o corregir pagos que se encuentran observados o pendientes de revisión. Estado actual: " + pago.getEstadoPago());
         }
 
+        String moneda = normalizarMoneda(dto.getMoneda());
         BigDecimal tipoCambio = new BigDecimal("3.7500");
-        BigDecimal montoPen = "USD".equalsIgnoreCase(dto.getMoneda())
-                ? dto.getMontoAbonado().multiply(tipoCambio).setScale(2, RoundingMode.HALF_UP)
-                : dto.getMontoAbonado();
+        BigDecimal montoAbonado = dto.getMontoAbonado().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal montoPen = "USD".equals(moneda)
+                ? montoAbonado.multiply(tipoCambio).setScale(2, RoundingMode.HALF_UP)
+                : montoAbonado;
 
-        pago.setMontoAbonado(dto.getMontoAbonado());
-        pago.setMoneda(dto.getMoneda() != null ? dto.getMoneda().trim().toUpperCase() : "USD");
+        pago.setMontoAbonado(montoAbonado);
+        pago.setMoneda(moneda);
         pago.setTipoCambio(tipoCambio);
         pago.setMontoEquivalentePen(montoPen);
         pago.setMetodoPago(dto.getMetodoPago());
@@ -1324,5 +1299,85 @@ public class PortalServiceImpl implements IPortalService {
             }
         }
         return doc;
+    }
+
+    private BigDecimal calcularSaldoActualCotizacion(Cotizacion cotizacion) {
+        BigDecimal totalCotizado = cotizacion.getTotalCotizado() != null ? cotizacion.getTotalCotizado() : BigDecimal.ZERO;
+        BigDecimal abonadoActual = cotizacion.getTotalAbonado() != null ? cotizacion.getTotalAbonado() : BigDecimal.ZERO;
+        return cotizacion.getSaldoPendiente() != null
+                ? cotizacion.getSaldoPendiente()
+                : totalCotizado.subtract(abonadoActual).max(BigDecimal.ZERO);
+    }
+
+    private String normalizarMoneda(String moneda) {
+        if (moneda == null || moneda.isBlank()) {
+            return "USD";
+        }
+        String normalizada = moneda.trim().toUpperCase(Locale.ROOT);
+        if (!"USD".equals(normalizada) && !"PEN".equals(normalizada)) {
+            throw new BadRequestException("Moneda no soportada: " + moneda + ". Solo se admite USD o PEN.");
+        }
+        return normalizada;
+    }
+
+    private PortalPagoAnticipoDTO aplicarVoucherALiquidacion(LiquidacionFinanciera liquidacion, Integer idCliente, PortalRegistroVoucherDTO dto) {
+        if (liquidacion.getExpediente() == null || liquidacion.getExpediente().getCliente() == null
+                || !liquidacion.getExpediente().getCliente().getIdCliente().equals(idCliente)) {
+            throw new BadRequestException("La liquidación indicada no corresponde a su empresa");
+        }
+        if (!"PENDIENTE".equalsIgnoreCase(liquidacion.getEstadoPago())) {
+            throw new BadRequestException("La liquidación no se encuentra pendiente de pago. Estado actual: " + liquidacion.getEstadoPago());
+        }
+        if (dto.getMontoAbonado() == null || dto.getMontoAbonado().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("El monto abonado debe ser mayor a 0");
+        }
+
+        String moneda = normalizarMoneda(dto.getMoneda());
+        DocumentoAdjunto documentoVoucher = resolverYValidarDocumentoCliente(idCliente, dto.getIdDocumentoComprobante());
+
+        BigDecimal tcLiq = liquidacion.getTipoCambio() != null && liquidacion.getTipoCambio().compareTo(BigDecimal.ZERO) > 0
+                ? liquidacion.getTipoCambio()
+                : new BigDecimal("3.7500");
+
+        BigDecimal montoAbonado = dto.getMontoAbonado().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal montoEquivalentePen = "PEN".equals(moneda)
+                ? montoAbonado
+                : montoAbonado.multiply(tcLiq).setScale(2, RoundingMode.HALF_UP);
+
+        liquidacion.setMetodoPago(dto.getMetodoPago());
+        liquidacion.setBancoDestino(dto.getBancoDestino());
+        liquidacion.setNumeroOperacion(dto.getNumeroOperacion());
+        liquidacion.setFechaPago(dto.getFechaOperacion().atStartOfDay());
+        liquidacion.setEstadoPago("EN_CONCILIACION");
+        if (documentoVoucher != null) {
+            liquidacion.setDocumentoVoucher(documentoVoucher);
+        }
+        liquidacion.setObservaciones((liquidacion.getObservaciones() != null ? liquidacion.getObservaciones() + " | " : "")
+                + "Voucher registrado por cliente el " + LocalDateTime.now() + " (Banco origen: " + dto.getBancoOrigen() + ")");
+        liquidacionFinancieraRepository.save(liquidacion);
+
+        auditar("REGISTRAR_VOUCHER_PORTAL", "LIQUIDACION_FINANCIERA", liquidacion.getIdLiquidacion(),
+                "Voucher de liquidación " + liquidacion.getCodigoLiquidacion()
+                        + " registrado en Portal B2B (op: " + dto.getNumeroOperacion() + ")");
+
+        return PortalPagoAnticipoDTO.builder()
+                .codigoPago("LIQ-PAG-" + liquidacion.getIdLiquidacion())
+                .codigoCotizacion(liquidacion.getCodigoLiquidacion())
+                .tipoAbono("LIQUIDACION_FINAL")
+                .montoAbonado(montoAbonado)
+                .moneda(moneda)
+                .tipoCambio(tcLiq)
+                .montoEquivalentePen(montoEquivalentePen)
+                .metodoPago(dto.getMetodoPago())
+                .bancoOrigen(dto.getBancoOrigen())
+                .bancoDestino(dto.getBancoDestino())
+                .numeroOperacion(dto.getNumeroOperacion())
+                .fechaOperacion(dto.getFechaOperacion())
+                .estadoPago("EN_CONCILIACION")
+                .idDocumentoComprobante(documentoVoucher != null ? documentoVoucher.getIdDocumento() : null)
+                .documentoComprobanteNombre(documentoVoucher != null ? documentoVoucher.getNombreOriginal() : null)
+                .documentoComprobanteUrl(documentoVoucher != null ? "/api/v1/documentos/" + documentoVoucher.getIdDocumento() + "/preview" : null)
+                .fechaRegistro(LocalDateTime.now())
+                .build();
     }
 }

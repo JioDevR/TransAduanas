@@ -671,7 +671,8 @@ class PortalServiceImplTest {
         PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dto, 50);
 
         assertThat(res.getCodigoPago()).isEqualTo("LIQ-PAG-9");
-        assertThat(res.getEstadoPago()).isEqualTo("PENDIENTE_REVISION");
+        assertThat(res.getEstadoPago()).isEqualTo("EN_CONCILIACION");
+        assertThat(res.getMoneda()).isEqualTo("USD");
         assertThat(res.getMontoEquivalentePen()).isEqualByComparingTo("1900.00");
         assertThat(liq.getEstadoPago()).isEqualTo("EN_CONCILIACION");
         verify(liquidacionFinancieraRepository).save(liq);
@@ -1102,5 +1103,239 @@ class PortalServiceImplTest {
 
         assertThatThrownBy(() -> portalService.listarNotificaciones(null))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("listarObligacionesPendientes no suma liquidaciones PAGADO, ANULADO o EN_CONCILIACION")
+    void listarObligacionesPendientes_liquidacionPagadaOAnulada_noSumaSaldoLiquidacion() {
+        Cotizacion cotPagada = Cotizacion.builder()
+                .idCotizacion(101)
+                .codigoCotizacion("COT-101")
+                .estado(EstadoCotizacion.APROBADA)
+                .estadoPago("PAGADO_TOTAL")
+                .totalCotizado(new BigDecimal("2000.00"))
+                .totalAbonado(new BigDecimal("2000.00"))
+                .saldoPendiente(BigDecimal.ZERO)
+                .build();
+        Cotizacion cotAnuladaLiq = Cotizacion.builder()
+                .idCotizacion(102)
+                .codigoCotizacion("COT-102")
+                .estado(EstadoCotizacion.APROBADA)
+                .estadoPago("PAGADO_TOTAL")
+                .totalCotizado(new BigDecimal("1500.00"))
+                .totalAbonado(new BigDecimal("1500.00"))
+                .saldoPendiente(BigDecimal.ZERO)
+                .build();
+        Cotizacion cotEnConciliacion = Cotizacion.builder()
+                .idCotizacion(103)
+                .codigoCotizacion("COT-103")
+                .estado(EstadoCotizacion.APROBADA)
+                .estadoPago("PAGADO_TOTAL")
+                .totalCotizado(new BigDecimal("1200.00"))
+                .totalAbonado(new BigDecimal("1200.00"))
+                .saldoPendiente(BigDecimal.ZERO)
+                .build();
+
+        Expediente exp1 = Expediente.builder().idExpediente(201).codigoExpediente("EXP-201").cotizacion(cotPagada).build();
+        Expediente exp2 = Expediente.builder().idExpediente(202).codigoExpediente("EXP-202").cotizacion(cotAnuladaLiq).build();
+        Expediente exp3 = Expediente.builder().idExpediente(203).codigoExpediente("EXP-203").cotizacion(cotEnConciliacion).build();
+
+        LiquidacionFinanciera liqPagada = LiquidacionFinanciera.builder()
+                .idLiquidacion(301).expediente(exp1).estadoPago("PAGADO").totalGeneralUsd(new BigDecimal("400.00")).build();
+        LiquidacionFinanciera liqAnulada = LiquidacionFinanciera.builder()
+                .idLiquidacion(302).expediente(exp2).estadoPago("ANULADO").totalGeneralUsd(new BigDecimal("350.00")).build();
+        LiquidacionFinanciera liqConciliacion = LiquidacionFinanciera.builder()
+                .idLiquidacion(303).expediente(exp3).estadoPago("EN_CONCILIACION").totalGeneralUsd(new BigDecimal("250.00")).build();
+
+        when(clienteRepository.existsById(10)).thenReturn(true);
+        when(cotizacionRepository.findByCliente_IdCliente(10)).thenReturn(List.of(cotPagada, cotAnuladaLiq, cotEnConciliacion));
+        when(expedienteRepository.findByCliente_IdCliente(10)).thenReturn(List.of(exp1, exp2, exp3));
+        when(liquidacionFinancieraRepository.findByExpediente_Cliente_IdCliente(10))
+                .thenReturn(List.of(liqPagada, liqAnulada, liqConciliacion));
+
+        List<PortalObligacionPagoDTO> res = portalService.listarObligacionesPendientes(10);
+
+        assertThat(res).isEmpty();
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago rechaza liquidaciones ya PAGADO, ANULADO o EN_CONCILIACION")
+    void registrarVoucherPago_liquidacionYaPagadaOAnulada_lanzaBadRequest() {
+        Expediente exp = Expediente.builder().idExpediente(10).cliente(cliente).build();
+        LiquidacionFinanciera liqPagada = LiquidacionFinanciera.builder()
+                .idLiquidacion(51).codigoLiquidacion("LIQ-51").expediente(exp).estadoPago("PAGADO").build();
+        LiquidacionFinanciera liqAnulada = LiquidacionFinanciera.builder()
+                .idLiquidacion(52).codigoLiquidacion("LIQ-52").expediente(exp).estadoPago("ANULADO").build();
+        LiquidacionFinanciera liqConciliacion = LiquidacionFinanciera.builder()
+                .idLiquidacion(53).codigoLiquidacion("LIQ-53").expediente(exp).estadoPago("EN_CONCILIACION").build();
+
+        when(liquidacionFinancieraRepository.findById(51)).thenReturn(Optional.of(liqPagada));
+        when(liquidacionFinancieraRepository.findById(52)).thenReturn(Optional.of(liqAnulada));
+        when(liquidacionFinancieraRepository.findById(53)).thenReturn(Optional.of(liqConciliacion));
+
+        for (Integer idLiq : List.of(51, 52, 53)) {
+            PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
+                    .tipoObligacion("LIQUIDACION_EXPEDIENTE")
+                    .idReferencia(idLiq)
+                    .montoAbonado(new BigDecimal("400.00"))
+                    .moneda("USD")
+                    .metodoPago("TRANSFERENCIA")
+                    .bancoDestino("BCP")
+                    .numeroOperacion("OP-DUP-" + idLiq)
+                    .fechaOperacion(LocalDate.now())
+                    .build();
+
+            assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dto, 50))
+                    .isInstanceOf(BadRequestException.class);
+        }
+        verify(liquidacionFinancieraRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago en moneda PEN calcula equivalentes USD/PEN, valida mínimo 30% en USD y guarda moneda PEN")
+    void registrarVoucherPago_enMonedaPen_calculaEquivalentesYGuardaMonedaPen() {
+        Cotizacion cot = Cotizacion.builder()
+                .idCotizacion(60)
+                .codigoCotizacion("COT-60")
+                .cliente(cliente)
+                .totalCotizado(new BigDecimal("2000.00"))
+                .totalAbonado(BigDecimal.ZERO)
+                .saldoPendiente(new BigDecimal("2000.00"))
+                .estadoPago("SIN_PAGO")
+                .build();
+        String prefix = "PAG-COT-" + LocalDate.now().getYear() + "-";
+
+        when(cotizacionRepository.findById(60)).thenReturn(Optional.of(cot));
+        when(cotizacionPagoRepository.findUltimoPagoPorPrefijo(prefix)).thenReturn(Optional.empty());
+        when(cotizacionPagoRepository.count()).thenReturn(0L);
+        when(cotizacionPagoRepository.existsByCodigoPago(prefix + "0001")).thenReturn(false);
+        when(usuarioRepository.findFirstByOrderByIdUsuarioAsc()).thenReturn(Optional.of(Usuario.builder().idUsuario(1).build()));
+        when(cotizacionPagoRepository.save(any(CotizacionPago.class))).thenAnswer(inv -> {
+            CotizacionPago p = inv.getArgument(0);
+            p.setIdPago(600);
+            return p;
+        });
+
+        // 2250 PEN / 3.75 = 600 USD == 30% de 2000 USD -> debe fallar por no superar el 30%
+        PortalRegistroVoucherDTO dtoBajoMinimo = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(60)
+                .montoAbonado(new BigDecimal("2250.00"))
+                .moneda("PEN")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-PEN-MIN")
+                .fechaOperacion(LocalDate.now())
+                .build();
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoBajoMinimo, 50))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("30%");
+
+        // 3750 PEN / 3.75 = 1000 USD (> 30% y < 2000 USD) -> ADELANTO en PEN
+        PortalRegistroVoucherDTO dtoPenValido = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(60)
+                .montoAbonado(new BigDecimal("3750.00"))
+                .moneda("pen")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-PEN-OK")
+                .fechaOperacion(LocalDate.now())
+                .build();
+
+        PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dtoPenValido, 50);
+
+        ArgumentCaptor<CotizacionPago> pagoCaptor = ArgumentCaptor.forClass(CotizacionPago.class);
+        verify(cotizacionPagoRepository).save(pagoCaptor.capture());
+        CotizacionPago guardado = pagoCaptor.getValue();
+
+        assertThat(guardado.getMoneda()).isEqualTo("PEN");
+        assertThat(guardado.getMontoAbonado()).isEqualByComparingTo("3750.00");
+        assertThat(guardado.getMontoEquivalentePen()).isEqualByComparingTo("3750.00");
+        assertThat(guardado.getTipoAbono()).isEqualTo(TipoAbonoCotizacion.ADELANTO);
+
+        assertThat(res.getMoneda()).isEqualTo("PEN");
+        assertThat(res.getMontoAbonado()).isEqualByComparingTo("3750.00");
+        assertThat(res.getMontoEquivalentePen()).isEqualByComparingTo("3750.00");
+
+        PortalRegistroVoucherDTO dtoMonedaInvalida = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("ANTICIPO_COTIZACION")
+                .idReferencia(60)
+                .montoAbonado(new BigDecimal("1000.00"))
+                .moneda("EUR")
+                .metodoPago("TRANSFERENCIA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-EUR-ERR")
+                .fechaOperacion(LocalDate.now())
+                .build();
+
+        assertThatThrownBy(() -> portalService.registrarVoucherPago(10, dtoMonedaInvalida, 50))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Moneda no soportada");
+    }
+
+    @Test
+    @DisplayName("registrarVoucherPago para EXPEDIENTE_HEREDADO con cotización saldada y liquidación PENDIENTE registra en liquidación")
+    void registrarVoucherPago_expedienteHeredadoConCotizacionPagadaYLiquidacionPendiente_registraEnLiquidacion() {
+        Cotizacion cotSaldada = Cotizacion.builder()
+                .idCotizacion(70)
+                .codigoCotizacion("COT-70")
+                .cliente(cliente)
+                .totalCotizado(new BigDecimal("2000.00"))
+                .totalAbonado(new BigDecimal("2000.00"))
+                .saldoPendiente(BigDecimal.ZERO)
+                .estadoPago("PAGADO_TOTAL")
+                .build();
+        Expediente exp = Expediente.builder()
+                .idExpediente(700)
+                .codigoExpediente("EXP-700")
+                .cliente(cliente)
+                .cotizacion(cotSaldada)
+                .build();
+        LiquidacionFinanciera liqPendiente = LiquidacionFinanciera.builder()
+                .idLiquidacion(800)
+                .codigoLiquidacion("LIQ-2026-0800")
+                .expediente(exp)
+                .estadoPago("PENDIENTE")
+                .tipoCambio(new BigDecimal("3.7500"))
+                .totalGeneralUsd(new BigDecimal("400.00"))
+                .totalGeneralPen(new BigDecimal("1500.00"))
+                .build();
+        DocumentoAdjunto doc = DocumentoAdjunto.builder()
+                .idDocumento(99)
+                .nombreOriginal("voucher-liq.pdf")
+                .cliente(cliente)
+                .activo(true)
+                .build();
+
+        PortalRegistroVoucherDTO dto = PortalRegistroVoucherDTO.builder()
+                .tipoObligacion("EXPEDIENTE_HEREDADO")
+                .idReferencia(700)
+                .montoAbonado(new BigDecimal("1500.00"))
+                .moneda("PEN")
+                .metodoPago("TRANSFERENCIA")
+                .bancoOrigen("BBVA")
+                .bancoDestino("BCP")
+                .numeroOperacion("OP-HER-1")
+                .fechaOperacion(LocalDate.of(2026, 6, 15))
+                .idDocumentoComprobante(99)
+                .build();
+
+        when(expedienteRepository.findById(700)).thenReturn(Optional.of(exp));
+        when(liquidacionFinancieraRepository.findByExpediente_IdExpediente(700)).thenReturn(Optional.of(liqPendiente));
+        when(documentoRepository.findByIdDocumentoAndActivoTrue(99)).thenReturn(Optional.of(doc));
+
+        PortalPagoAnticipoDTO res = portalService.registrarVoucherPago(10, dto, 50);
+
+        assertThat(liqPendiente.getEstadoPago()).isEqualTo("EN_CONCILIACION");
+        assertThat(liqPendiente.getDocumentoVoucher()).isEqualTo(doc);
+        assertThat(res.getCodigoPago()).isEqualTo("LIQ-PAG-800");
+        assertThat(res.getMoneda()).isEqualTo("PEN");
+        assertThat(res.getMontoEquivalentePen()).isEqualByComparingTo("1500.00");
+        assertThat(res.getEstadoPago()).isEqualTo("EN_CONCILIACION");
+
+        verify(liquidacionFinancieraRepository).save(liqPendiente);
+        verify(cotizacionPagoRepository, never()).save(any());
     }
 }

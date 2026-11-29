@@ -111,7 +111,7 @@ public class PortalServiceImpl implements IPortalService {
     public PortalAuthResponseDTO autenticarCliente(LoginRequestDTO loginRequest) {
         String identifier = loginRequest.getUsername() != null ? loginRequest.getUsername().trim() : "";
         UsuarioCliente uc = usuarioClienteRepository.findByUsername(identifier)
-                .or(() -> usuarioClienteRepository.findByCorreoElectronico(identifier))
+                .or(() -> resolverPorCorreoParaAutenticacion(identifier, loginRequest.getPassword()))
                 .or(() -> usuarioClienteRepository.findByCliente_NumeroDocumento(identifier).stream().findFirst())
                 .orElseThrow(() -> {
                     auditarActor(identifier.isBlank() ? "ANONIMO" : identifier, "LOGIN_PORTAL_FALLIDO",
@@ -187,9 +187,57 @@ public class PortalServiceImpl implements IPortalService {
     @Transactional(readOnly = true)
     public UsuarioCliente obtenerUsuarioClientePorUsername(String username) {
         return usuarioClienteRepository.findByUsername(username)
-                .or(() -> usuarioClienteRepository.findByCorreoElectronico(username))
+                .or(() -> resolverPorCorreoParaConsulta(username))
                 .or(() -> usuarioClienteRepository.findByCliente_NumeroDocumento(username).stream().findFirst())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario cliente no encontrado: " + username));
+    }
+
+    private Optional<UsuarioCliente> resolverPorCorreoParaAutenticacion(String identifier, String rawPassword) {
+        List<UsuarioCliente> matches = usuarioClienteRepository.findByCorreoElectronico(identifier);
+        if (matches == null || matches.isEmpty()) {
+            return Optional.empty();
+        }
+        if (matches.size() == 1) {
+            return Optional.of(matches.getFirst());
+        }
+        List<UsuarioCliente> activos = filtrarCuentasActivas(matches);
+        if (activos.isEmpty()) {
+            auditarActor(identifier, "LOGIN_PORTAL_FALLIDO", null,
+                    "Múltiples cuentas inactivas asociadas al correo en Portal B2B", "FALLO");
+            throw new BadCredentialsException("La cuenta de cliente se encuentra inactiva");
+        }
+        if (activos.size() == 1) {
+            return Optional.of(activos.getFirst());
+        }
+        List<UsuarioCliente> conClaveValida = activos.stream()
+                .filter(u -> rawPassword != null && passwordEncoder.matches(rawPassword, u.getPasswordHash()))
+                .toList();
+        if (conClaveValida.size() == 1) {
+            return Optional.of(conClaveValida.getFirst());
+        }
+        auditarActor(identifier, "LOGIN_PORTAL_FALLIDO", null,
+                "Correo compartido por múltiples cuentas activas o credenciales ambiguas en Portal B2B", "FALLO");
+        throw new BadCredentialsException("Credenciales ambiguas o inválidas; ingrese su RUC o usuario");
+    }
+
+    private Optional<UsuarioCliente> resolverPorCorreoParaConsulta(String identifier) {
+        List<UsuarioCliente> matches = usuarioClienteRepository.findByCorreoElectronico(identifier);
+        if (matches == null || matches.isEmpty()) {
+            return Optional.empty();
+        }
+        if (matches.size() == 1) {
+            return Optional.of(matches.getFirst());
+        }
+        List<UsuarioCliente> activos = filtrarCuentasActivas(matches);
+        return activos.size() == 1 ? Optional.of(activos.getFirst()) : Optional.empty();
+    }
+
+    private List<UsuarioCliente> filtrarCuentasActivas(List<UsuarioCliente> matches) {
+        return matches.stream()
+                .filter(u -> Boolean.TRUE.equals(u.getEstadoActivo())
+                        && u.getCliente() != null
+                        && Boolean.TRUE.equals(u.getCliente().getEstadoActivo()))
+                .toList();
     }
 
     @Override

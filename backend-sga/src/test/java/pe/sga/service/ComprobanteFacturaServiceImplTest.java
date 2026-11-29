@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import pe.sga.dto.response.ComprobanteFacturaResponseDTO;
 import pe.sga.entity.Cliente;
@@ -304,5 +305,41 @@ class ComprobanteFacturaServiceImplTest {
         assertThatThrownBy(() -> service.anular(10, 1))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("anulado");
+    }
+
+    @Test
+    @DisplayName("emitirAutomaticoPorAbono usa lectura bloqueada por serie y reintenta ante colisión DataIntegrityViolationException")
+    void emitirAutomaticoPorAbono_concurrenciaSimulada_usaBloqueoYReintentaAnteColision() {
+        Cliente cl = crearCliente(1, "RUC", "20555666777");
+        CotizacionPago pago = crearPago(12, cl, EstadoPagoCotizacion.APROBADO);
+
+        ComprobanteFactura ultimo = ComprobanteFactura.builder()
+                .idComprobante(50)
+                .serie("F001")
+                .correlativo(7)
+                .numeroCompleto("F001-000007")
+                .build();
+
+        when(facturaRepository.findFirstByPagoCotizacion_IdPagoAndEstadoOrderByIdComprobanteDesc(12, "EMITIDA"))
+                .thenReturn(Optional.empty());
+        when(facturaRepository.findTopBySerieOrderByCorrelativoDesc("F001"))
+                .thenReturn(Optional.of(ultimo));
+        when(facturaRepository.findMaxCorrelativoBySerie("F001")).thenReturn(7);
+        when(facturaRepository.existsByNumeroCompleto("F001-000008")).thenReturn(false);
+        when(facturaRepository.existsByNumeroCompleto("F001-000009")).thenReturn(false);
+        when(facturaRepository.save(any(ComprobanteFactura.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry 'F001-000008'"))
+                .thenAnswer(inv -> {
+                    ComprobanteFactura cf = inv.getArgument(0);
+                    cf.setIdComprobante(91);
+                    return cf;
+                });
+
+        ComprobanteFacturaResponseDTO res = service.emitirAutomaticoPorAbono(pago, null);
+
+        assertThat(res.getNumeroCompleto()).isEqualTo("F001-000009");
+        assertThat(res.getCorrelativo()).isEqualTo(9);
+        verify(facturaRepository, org.mockito.Mockito.atLeastOnce()).findTopBySerieOrderByCorrelativoDesc("F001");
+        verify(facturaRepository, org.mockito.Mockito.times(2)).save(any(ComprobanteFactura.class));
     }
 }

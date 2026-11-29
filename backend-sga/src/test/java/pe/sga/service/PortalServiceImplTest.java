@@ -173,7 +173,7 @@ class PortalServiceImplTest {
                 .build();
 
         when(usuarioClienteRepository.findByUsername("20123456789")).thenReturn(Optional.empty());
-        when(usuarioClienteRepository.findByCorreoElectronico("20123456789")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("20123456789")).thenReturn(List.of());
         when(usuarioClienteRepository.findByCliente_NumeroDocumento("20123456789")).thenReturn(List.of(usuarioCliente));
         when(passwordEncoder.matches("Secret123", "hashed-pw")).thenReturn(true);
         when(tokenProvider.generateTokenForPortal(usuarioCliente)).thenReturn("jwt-portal-token");
@@ -196,7 +196,7 @@ class PortalServiceImplTest {
     void autenticarCliente_cuentaInvalida_lanzaBadCredentialsException() {
         LoginRequestDTO req = LoginRequestDTO.builder().username("noexiste").password("123").build();
         when(usuarioClienteRepository.findByUsername("noexiste")).thenReturn(Optional.empty());
-        when(usuarioClienteRepository.findByCorreoElectronico("noexiste")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("noexiste")).thenReturn(List.of());
         when(usuarioClienteRepository.findByCliente_NumeroDocumento("noexiste")).thenReturn(List.of());
 
         assertThatThrownBy(() -> portalService.autenticarCliente(req))
@@ -221,6 +221,49 @@ class PortalServiceImplTest {
     }
 
     @Test
+    @DisplayName("autenticarCliente con correo compartido por dos clientes resuelve por lista y evita HTTP 500")
+    void autenticarCliente_correoCompartidoPorDosClientes_noLanza500() {
+        Cliente cliente2 = Cliente.builder()
+                .idCliente(11)
+                .numeroDocumento("20999888777")
+                .razonSocial("Exportaciones Norte S.A.C.")
+                .correoContacto("luis@andinas.pe")
+                .estadoActivo(true)
+                .build();
+        UsuarioCliente uc2 = UsuarioCliente.builder()
+                .idUsuarioCliente(51)
+                .cliente(cliente2)
+                .username("20999888777")
+                .passwordHash("hashed-pw-2")
+                .estadoActivo(true)
+                .debeCambiarPassword(false)
+                .build();
+
+        when(usuarioClienteRepository.findByUsername("luis@andinas.pe")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("luis@andinas.pe")).thenReturn(List.of(usuarioCliente, uc2));
+
+        // Si ambas cuentas activas comparten correo y ninguna o más de una coincide con la clave -> BadCredentialsException (no 500)
+        when(passwordEncoder.matches("wrong", "hashed-pw")).thenReturn(false);
+        when(passwordEncoder.matches("wrong", "hashed-pw-2")).thenReturn(false);
+        assertThatThrownBy(() -> portalService.autenticarCliente(new LoginRequestDTO("luis@andinas.pe", "wrong")))
+                .isInstanceOf(BadCredentialsException.class);
+
+        when(passwordEncoder.matches("same-pw", "hashed-pw")).thenReturn(true);
+        when(passwordEncoder.matches("same-pw", "hashed-pw-2")).thenReturn(true);
+        assertThatThrownBy(() -> portalService.autenticarCliente(new LoginRequestDTO("luis@andinas.pe", "same-pw")))
+                .isInstanceOf(BadCredentialsException.class);
+
+        // Si solo una cuenta activa coincide con la contraseña -> autentica sin error 500
+        when(passwordEncoder.matches("Secret2", "hashed-pw")).thenReturn(false);
+        when(passwordEncoder.matches("Secret2", "hashed-pw-2")).thenReturn(true);
+        when(tokenProvider.generateTokenForPortal(uc2)).thenReturn("jwt-uc2");
+
+        PortalAuthResponseDTO res = portalService.autenticarCliente(new LoginRequestDTO("luis@andinas.pe", "Secret2"));
+        assertThat(res.getToken()).isEqualTo("jwt-uc2");
+        assertThat(res.getIdCliente()).isEqualTo(11);
+    }
+
+    @Test
     @DisplayName("obtenerPerfil y obtenerUsuarioClientePorUsername mapean y resuelven usuario B2B")
     void obtenerPerfilYUsuario_datosValidos_retornaPerfilCorrecto() {
         PortalPerfilDTO perfil = portalService.obtenerPerfil(usuarioCliente);
@@ -231,7 +274,7 @@ class PortalServiceImplTest {
         assertThat(perfil.getDebeCambiarPassword()).isTrue();
 
         when(usuarioClienteRepository.findByUsername("desconocido")).thenReturn(Optional.empty());
-        when(usuarioClienteRepository.findByCorreoElectronico("desconocido")).thenReturn(Optional.empty());
+        when(usuarioClienteRepository.findByCorreoElectronico("desconocido")).thenReturn(List.of());
         when(usuarioClienteRepository.findByCliente_NumeroDocumento("desconocido")).thenReturn(List.of());
 
         assertThatThrownBy(() -> portalService.obtenerUsuarioClientePorUsername("desconocido"))

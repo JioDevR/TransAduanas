@@ -1,6 +1,7 @@
 package pe.sga.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,16 +14,23 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/v1/health")
 public class HealthController {
 
     private DataSource dataSource;
+    private BuildProperties buildProperties;
 
     @Autowired(required = false)
     public void setDataSource(DataSource dataSource) {
         this.dataSource = dataSource;
+    }
+
+    @Autowired(required = false)
+    public void setBuildProperties(BuildProperties buildProperties) {
+        this.buildProperties = buildProperties;
     }
 
     @GetMapping
@@ -44,10 +52,15 @@ public class HealthController {
             }
         }
 
+        String version = Optional.ofNullable(buildProperties)
+                .map(BuildProperties::getVersion)
+                .filter(v -> !v.isBlank())
+                .orElse("0.5.5");
+
         Map<String, Object> healthInfo = new LinkedHashMap<>();
         healthInfo.put("status", bdOk ? "UP" : "DEGRADED");
         healthInfo.put("app", "SGA Backend API");
-        healthInfo.put("version", "0.5.1");
+        healthInfo.put("version", version);
         healthInfo.put("modulo", "SGA - Administración TI, Seguridad y Operaciones");
         healthInfo.put("dbStatus", dbStatus);
         healthInfo.put("dbLatenciaMs", dbLatenciaMs);

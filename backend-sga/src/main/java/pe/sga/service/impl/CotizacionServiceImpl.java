@@ -172,6 +172,11 @@ public class CotizacionServiceImpl implements ICotizacionService {
 
         LocalDate fecha = dto.getFechaEmision() != null ? dto.getFechaEmision() : LocalDate.now();
 
+        EstadoCotizacion estadoInicial = dto.getEstado() != null ? dto.getEstado() : EstadoCotizacion.PENDIENTE;
+        if (esAgenteComercialRestringido(usuarioActual) && estadoInicial == EstadoCotizacion.APROBADA) {
+            estadoInicial = EstadoCotizacion.PENDIENTE;
+        }
+
         Cotizacion cotizacion = Cotizacion.builder()
                 .codigoCotizacion(codigo)
                 .cliente(cliente)
@@ -189,7 +194,7 @@ public class CotizacionServiceImpl implements ICotizacionService {
                 .costoTransporteInterno(dto.getCostoTransporteInterno() != null ? dto.getCostoTransporteInterno() : BigDecimal.ZERO)
                 .fechaEmision(fecha)
                 .validezDias(dto.getValidezDias() != null ? dto.getValidezDias() : 15)
-                .estado(dto.getEstado() != null ? dto.getEstado() : EstadoCotizacion.PENDIENTE)
+                .estado(estadoInicial)
                 .observaciones(dto.getObservaciones())
                 .build();
 
@@ -310,6 +315,10 @@ public class CotizacionServiceImpl implements ICotizacionService {
         Cotizacion cotizacion = cotizacionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada con id: " + id));
 
+        if (cotizacion.getEstado() == EstadoCotizacion.ANULADA) {
+            throw new BadRequestException("No se puede revisar técnicamente una cotización anulada");
+        }
+
         Usuario agenteRevisor = usuarioRepository.findById(dto.getIdAgenteRevisor())
                 .orElseThrow(() -> new ResourceNotFoundException("Agente aduanero revisor no encontrado con id: " + dto.getIdAgenteRevisor()));
 
@@ -319,8 +328,8 @@ public class CotizacionServiceImpl implements ICotizacionService {
             throw new BadRequestException("El estado de revisión debe ser APROBADA, OBSERVADA o RECHAZADA");
         }
 
-        if (dto.getEstado() == EstadoCotizacion.APROBADA && (cotizacion.getUsuarioComercial() == null || cotizacion.getTotalCotizado() == null || cotizacion.getTotalCotizado().compareTo(BigDecimal.ZERO) <= 0)) {
-            throw new BadRequestException("La cotización debe contar con asesor comercial asignado y liquidación económica mayor a $0.00 antes de aprobarse");
+        if (dto.getEstado() == EstadoCotizacion.APROBADA) {
+            validarCotizacionAprobable(cotizacion);
         }
 
         if (dto.getEstado() == EstadoCotizacion.OBSERVADA && (dto.getMotivoObservacion() == null || dto.getMotivoObservacion().trim().isEmpty())) {
@@ -403,6 +412,14 @@ public class CotizacionServiceImpl implements ICotizacionService {
         Cotizacion cotizacion = cotizacionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada con id: " + id));
 
+        if (cotizacion.getEstado() == EstadoCotizacion.ANULADA) {
+            throw new BadRequestException("No se puede cambiar el estado de una cotización anulada");
+        }
+
+        if (estado == EstadoCotizacion.APROBADA) {
+            validarCotizacionAprobable(cotizacion);
+        }
+
         cotizacion.setEstado(estado);
         if (motivoObservacion != null) {
             cotizacion.setMotivoObservacion(motivoObservacion);
@@ -458,6 +475,8 @@ public class CotizacionServiceImpl implements ICotizacionService {
                     .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada con id: " + id));
             log.info("Cotización {} reclamada por asesor comercial {} (ID: {})",
                     asignada.getCodigoCotizacion(), usuarioActual.getUsername(), usuarioActual.getIdUsuario());
+            auditar("COMERCIAL", "ASIGNAR_COTIZACION", asignada.getIdCotizacion(),
+                    "Cotización " + asignada.getCodigoCotizacion() + " reclamada por @" + usuarioActual.getUsername());
             return mapToResponse(asignada);
         }
 
@@ -505,6 +524,14 @@ public class CotizacionServiceImpl implements ICotizacionService {
 
     private boolean esAgenteComercialRestringido(Usuario usuarioActual) {
         return usuarioActual != null && usuarioActual.getRol() == RolUsuario.AGENTE_COMERCIAL;
+    }
+
+    private void validarCotizacionAprobable(Cotizacion cotizacion) {
+        if (cotizacion.getUsuarioComercial() == null
+                || cotizacion.getTotalCotizado() == null
+                || cotizacion.getTotalCotizado().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("La cotización debe contar con asesor comercial asignado y liquidación económica mayor a $0.00 antes de aprobarse");
+        }
     }
 
     private void validarAccesoCotizacion(Cotizacion cotizacion, Usuario usuarioActual, boolean permitirSinAsignar) {

@@ -1,0 +1,51 @@
+{
+  "timestamp_utc": "2026-11-29T17:44:06.521296+00:00",
+  "modo": "estatico",
+  "backend_url": "http://localhost:8085",
+  "backend_alive": false,
+  "totales": {
+    "PASS": 6,
+    "FAIL": 42,
+    "WARN": 32,
+    "SKIP": 0
+  },
+  "ejecuciones": [
+    {
+      "id": "SEG-01",
+      "script": "seg01_dependencias_sca.sh",
+      "estado_ejecucion": "PASS",
+      "returncode": 0,
+      "duracion_s": 4.02,
+      "conteos": null,
+      "reporte_json": null
+    },
+    {
+      "id": "SEG-02",
+      "script": "seg02_secretos_y_config.py",
+      "estado_ejecucion": "FAIL",
+      "returncode": 0,
+      "duracion_s": 0.92,
+      "conteos": {
+        "PASS": 0,
+        "FAIL": 39,
+        "WARN": 7,
+        "SKIP": 0
+      },
+      "reporte_json": "seg02_secretos_y_config.json"
+    },
+    {
+      "id": "SEG-12",
+      "script": "seg12_auditoria_ci_estatica.py",
+      "estado_ejecucion": "FAIL",
+      "returncode": 0,
+      "duracion_s": 0.06,
+      "conteos": {
+        "PASS": 5,
+        "FAIL": 3,
+        "WARN": 25,
+        "SKIP": 0
+      },
+      "reporte_json": "seg12_auditoria_ci_estatica.json"
+    }
+  ]
+}

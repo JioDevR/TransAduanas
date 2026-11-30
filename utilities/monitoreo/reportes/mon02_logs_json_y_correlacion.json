@@ -1,0 +1,17 @@
+{
+  "id": "MON-02",
+  "timestamp": "2026-11-28T20:57:54-05:00",
+  "resumen": {
+    "PASS": 0,
+    "FAIL": 0,
+    "WARN": 0,
+    "SKIP": 1
+  },
+  "hallazgos": [
+    {
+      "id": "MON-02-SKIP",
+      "status": "SKIP",
+      "detail": "Backend inactivo en http://127.0.0.1:8085."
+    }
+  ]
+}

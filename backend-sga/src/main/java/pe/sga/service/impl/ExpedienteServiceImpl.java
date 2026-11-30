@@ -113,6 +113,13 @@ public class ExpedienteServiceImpl implements IExpedienteService {
         }
     }
 
+    private void validarExpedienteEditable(Expediente expediente, String accion) {
+        if (expediente.getEstadoExpediente() == EstadoExpediente.ANULADO
+                || expediente.getEstadoExpediente() == EstadoExpediente.CERRADO) {
+            throw new BadRequestException("No se puede " + accion + " en un expediente en estado: " + expediente.getEstadoExpediente());
+        }
+    }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -396,6 +403,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
 
+        validarExpedienteEditable(expediente, "asignar canal SUNAT");
+
         // COMPUERTA OPERATIVA: En Importación, la mercancía debe haber arribado a destino antes de registrar DAM y Canal SUNAT
         boolean esExportacion = expediente.getCotizacion() != null
                 && expediente.getCotizacion().getRegimenAduanero() != null
@@ -449,6 +458,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
     public ExpedienteResponseDTO autorizarLevante(Integer idExpediente, ExpedienteLevanteDTO dto) {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
+
+        validarExpedienteEditable(expediente, "autorizar levante");
 
         if (expediente.getNumeroDam() == null || expediente.getCanalSunat() == CanalSunat.PENDIENTE) {
             throw new BadRequestException("No se puede autorizar levante sin antes haber asignado DAM y canal aduanero");
@@ -968,6 +979,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
 
+        validarExpedienteEditable(expediente, "solicitar cuadrilla y cita de inspección");
+
         if (expediente.getCanalSunat() != CanalSunat.ROJO) {
             throw new BadRequestException("La solicitud de cuadrilla y cita de inspección física aplica exclusivamente para Canal ROJO.");
         }
@@ -1005,6 +1018,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
     public ExpedienteResponseDTO finalizarRevisionRojo(Integer idExpediente, ExpedienteLevanteDTO dto, String usuarioNombre) {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
+
+        validarExpedienteEditable(expediente, "finalizar revisión física");
 
         if (expediente.getCanalSunat() != CanalSunat.ROJO) {
             throw new BadRequestException("Solo se puede finalizar revisión física de Canal ROJO desde esta acción.");
@@ -1045,6 +1060,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
     public ExpedienteResponseDTO enviarDocumentosSunatSimulado(Integer idExpediente, ExpedienteSunatSimuladoDTO dto, String usuarioNombre) {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
+
+        validarExpedienteEditable(expediente, "enviar documentos a SUNAT");
 
         if (expediente.getCanalSunat() != CanalSunat.NARANJA) {
             throw new BadRequestException("El envío simulado de documentos a SUNAT aplica para expedientes en Canal NARANJA.");
@@ -1087,6 +1104,8 @@ public class ExpedienteServiceImpl implements IExpedienteService {
     public ExpedienteResponseDTO marcarEntregadoAlmacenVerde(Integer idExpediente, String observaciones, String usuarioNombre) {
         Expediente expediente = expedienteRepository.findById(idExpediente)
                 .orElseThrow(() -> new ResourceNotFoundException("Expediente no encontrado con ID: " + idExpediente));
+
+        validarExpedienteEditable(expediente, "marcar entrega en almacén");
 
         if (expediente.getCanalSunat() != CanalSunat.VERDE) {
             throw new BadRequestException("Esta acción rápida aplica únicamente para expedientes con Canal VERDE.");

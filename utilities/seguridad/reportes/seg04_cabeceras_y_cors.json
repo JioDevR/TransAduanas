@@ -1,0 +1,102 @@
+{
+  "test_suite": "SEG-04",
+  "summary": {
+    "pass": 0,
+    "warn": 0,
+    "fail": 0,
+    "skip": 6
+  },
+  "headers": [
+    {
+      "name": "SGA_FRONTEND",
+      "url": "http://localhost:5180",
+      "status": "SKIP",
+      "http_status": 0,
+      "present_headers": {},
+      "missing_headers": [
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "referrer-policy",
+        "strict-transport-security"
+      ],
+      "server_header": null,
+      "server_version_leak": false
+    },
+    {
+      "name": "B2B_FRONTEND",
+      "url": "http://localhost:5174",
+      "status": "SKIP",
+      "http_status": 0,
+      "present_headers": {},
+      "missing_headers": [
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "referrer-policy",
+        "strict-transport-security"
+      ],
+      "server_header": null,
+      "server_version_leak": false
+    },
+    {
+      "name": "LANDING",
+      "url": "http://localhost:5173",
+      "status": "SKIP",
+      "http_status": 0,
+      "present_headers": {},
+      "missing_headers": [
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "referrer-policy",
+        "strict-transport-security"
+      ],
+      "server_header": null,
+      "server_version_leak": false
+    },
+    {
+      "name": "BACKEND_HEALTH",
+      "url": "http://localhost:8085/api/v1/health",
+      "status": "SKIP",
+      "http_status": 0,
+      "present_headers": {},
+      "missing_headers": [
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "referrer-policy",
+        "strict-transport-security"
+      ],
+      "server_header": null,
+      "server_version_leak": false
+    }
+  ],
+  "cors": [
+    {
+      "name": "HEALTH",
+      "url": "http://localhost:8085/api/v1/health",
+      "status": "SKIP",
+      "malicious_origin": "https://atacante.example",
+      "options": {
+        "http_status": 0
+      },
+      "get": {
+        "http_status": 0
+      }
+    },
+    {
+      "name": "CATALOGO_BANCOS",
+      "url": "http://localhost:8085/api/v1/catalogos/bancos",
+      "status": "SKIP",
+      "malicious_origin": "https://atacante.example",
+      "options": {
+        "http_status": 0
+      },
+      "get": {
+        "http_status": 0
+      }
+    }
+  ],
+  "timestamp_utc": "2026-11-29T17:58:24.182738+00:00"
+}

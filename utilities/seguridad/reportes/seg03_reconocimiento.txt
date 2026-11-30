@@ -1,0 +1,29 @@
+========================================================================
+  SEG-03: Reconocimiento de Puertos y Superficie de Red - TransAduanas
+========================================================================
+Fecha UTC   : 2026-11-29T17:57:36Z
+Target Host : localhost
+Puertos     : 3306,5173,5174,5180,8085,9090,9086
+
+------------------------------------------------------------------------
+1. Verificación TCP mediante socket Python (sin dependencias externas)
+------------------------------------------------------------------------
+[CLOSED]  3306/tcp  MySQL InnoDB                     (  0.4 ms)
+[CLOSED]  5173/tcp  app-landing (Vite/Nginx)         (  0.1 ms)
+[CLOSED]  5174/tcp  app-b2b (Portal B2B)             (  0.0 ms)
+[CLOSED]  5180/tcp  app-sga (SGA Frontend)           (  0.0 ms)
+[CLOSED]  8085/tcp  sga-backend (Spring Boot API)    (  0.0 ms)
+[CLOSED]  9090/tcp  Prometheus                       (  0.0 ms)
+[CLOSED]  9086/tcp  Spring Actuator / Monitoreo      (  0.0 ms)
+
+------------------------------------------------------------------------
+2. Escaneo de versiones con nmap (-sV)
+------------------------------------------------------------------------
+[SKIP] nmap no está instalado en el sistema (opcional: sudo apt install nmap)
+
+------------------------------------------------------------------------
+3. Análisis web básico con nikto
+------------------------------------------------------------------------
+[SKIP] nikto no está instalado en el sistema (opcional)
+
+Reporte guardado en: /home/jiodev/Projects/Integrador 1/TransAduanas/utilities/seguridad/reportes/seg03_reconocimiento.txt

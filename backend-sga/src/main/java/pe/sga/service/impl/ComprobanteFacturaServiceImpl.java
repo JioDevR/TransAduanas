@@ -29,6 +29,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +38,9 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
 
     private static final BigDecimal FACTOR_IGV = new BigDecimal("1.18");
     private static final BigDecimal DEFAULT_TC = new BigDecimal("3.7500");
+
+    private final ConcurrentHashMap<String, Object> locksPorSerie = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicInteger> correlativosPorSerie = new ConcurrentHashMap<>();
 
     private final ComprobanteFacturaRepository facturaRepository;
     private final CotizacionPagoRepository cotizacionPagoRepository;
@@ -298,8 +303,23 @@ public class ComprobanteFacturaServiceImpl implements IComprobanteFacturaService
     }
 
     private int siguienteCorrelativo(String serie) {
-        Integer max = facturaRepository.findMaxCorrelativoBySerie(serie);
-        int next = (max != null ? max : 0) + 1;
+        Object lock = locksPorSerie.computeIfAbsent(serie, k -> new Object());
+        synchronized (lock) {
+            int maxLocked = facturaRepository.findTopBySerieOrderByCorrelativoDesc(serie)
+                    .map(ComprobanteFactura::getCorrelativo)
+                    .orElse(0);
+            Integer maxQuery = facturaRepository.findMaxCorrelativoBySerie(serie);
+            int maxDb = Math.max(maxLocked, maxQuery != null ? maxQuery : 0);
+            AtomicInteger contador = correlativosPorSerie.computeIfAbsent(serie, k -> new AtomicInteger(0));
+            int base = Math.max(maxDb, contador.get());
+            int libre = avanzarCorrelativoLibre(serie, base + 1);
+            contador.set(libre);
+            return libre;
+        }
+    }
+
+    private int avanzarCorrelativoLibre(String serie, int inicio) {
+        int next = inicio;
         while (facturaRepository.existsByNumeroCompleto(formatearNumero(serie, next))) {
             next++;
         }

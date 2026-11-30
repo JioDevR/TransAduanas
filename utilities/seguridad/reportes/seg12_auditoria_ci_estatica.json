@@ -1,0 +1,262 @@
+{
+  "script": "seg12_auditoria_ci_estatica.py",
+  "project_root": "/home/jiodev/Projects/Integrador 1/TransAduanas",
+  "resumen_severidades": {
+    "ALTA": 3,
+    "MEDIA": 14,
+    "BAJA": 6,
+    "INFO": 4
+  },
+  "resumen": {
+    "PASS": 4,
+    "FAIL": 3,
+    "WARN": 20,
+    "SKIP": 0
+  },
+  "hallazgos": [
+    {
+      "id": "NGINX-APP_SGA-X_CONTENT_TYPE_OPTIONS",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-sga/nginx.conf",
+      "detalle": "Falta cabecera X-Content-Type-Options: nosniff.",
+      "recomendacion": "Agregar `add_header X-Content-Type-Options ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_SGA-X_FRAME_OPTIONS",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-sga/nginx.conf",
+      "detalle": "Falta cabecera X-Frame-Options (riesgo Clickjacking).",
+      "recomendacion": "Agregar `add_header X-Frame-Options ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_SGA-CONTENT_SECURITY_POLICY",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-sga/nginx.conf",
+      "detalle": "Falta cabecera Content-Security-Policy (mitigación XSS).",
+      "recomendacion": "Agregar `add_header Content-Security-Policy ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_SGA-SERVER_TOKENS",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "HARDENING_WEB",
+      "archivo": "app-sga/nginx.conf",
+      "detalle": "No se especifica `server_tokens off;` (expone versión de Nginx).",
+      "recomendacion": "Añadir `server_tokens off;` en el bloque server/http."
+    },
+    {
+      "id": "NGINX-APP_B2B-X_CONTENT_TYPE_OPTIONS",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-b2b/nginx.conf",
+      "detalle": "Falta cabecera X-Content-Type-Options: nosniff.",
+      "recomendacion": "Agregar `add_header X-Content-Type-Options ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_B2B-X_FRAME_OPTIONS",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-b2b/nginx.conf",
+      "detalle": "Falta cabecera X-Frame-Options (riesgo Clickjacking).",
+      "recomendacion": "Agregar `add_header X-Frame-Options ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_B2B-CONTENT_SECURITY_POLICY",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "app-b2b/nginx.conf",
+      "detalle": "Falta cabecera Content-Security-Policy (mitigación XSS).",
+      "recomendacion": "Agregar `add_header Content-Security-Policy ... always;` en el bloque server."
+    },
+    {
+      "id": "NGINX-APP_B2B-SERVER_TOKENS",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "HARDENING_WEB",
+      "archivo": "app-b2b/nginx.conf",
+      "detalle": "No se especifica `server_tokens off;` (expone versión de Nginx).",
+      "recomendacion": "Añadir `server_tokens off;` en el bloque server/http."
+    },
+    {
+      "id": "SPRING-SEC-STATELESS-CSRF",
+      "severidad": "INFO",
+      "estado": "PASS",
+      "categoria": "AUTENTICACION",
+      "archivo": "backend-sga/src/main/java/pe/sga/config/SecurityConfig.java",
+      "detalle": "CSRF deshabilitado acorde a arquitectura stateless con Bearer JWT.",
+      "recomendacion": "Asegurar que no se usen cookies de sesión sin protección CSRF."
+    },
+    {
+      "id": "SPRING-SEC-HEADERS-EXPLICIT",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "HEADERS_HTTP",
+      "archivo": "backend-sga/src/main/java/pe/sga/config/SecurityConfig.java",
+      "detalle": "SecurityFilterChain usa cabeceras por defecto sin Content-Security-Policy explícita.",
+      "recomendacion": "Configurar explícitamente headers de seguridad (CSP, Referrer-Policy, Permissions-Policy)."
+    },
+    {
+      "id": "SPRING-SEC-CATALOGOS-PUBLIC",
+      "severidad": "INFO",
+      "estado": "PASS",
+      "categoria": "CONTROL_ACCESO",
+      "archivo": "backend-sga/src/main/java/pe/sga/config/SecurityConfig.java",
+      "detalle": "Catálogos GET /api/v1/catalogos/** declarados públicos de solo lectura.",
+      "recomendacion": "Confirmar que ningún dato sensible sea expuesto en dichos catálogos."
+    },
+    {
+      "id": "SPRING-CORS-ORIGINS",
+      "severidad": "INFO",
+      "estado": "PASS",
+      "categoria": "CORS",
+      "archivo": "backend-sga/src/main/java/pe/sga/config/CorsConfig.java",
+      "detalle": "CorsConfig restringe orígenes mediante app.cors.allowed-origins sin comodín '*'.",
+      "recomendacion": "Asegurar que CORS_ALLOWED_ORIGINS en producción no incluya localhost."
+    },
+    {
+      "id": "SPRING-PROPS-JWT-FALLBACK",
+      "severidad": "ALTA",
+      "estado": "FAIL",
+      "categoria": "GESTION_SECRETOS",
+      "archivo": "backend-sga/src/main/resources/application.properties",
+      "detalle": "jwt.secret posee valor por defecto embebido en código fuente (${JWT_SECRET:...}).",
+      "recomendacion": "Eliminar el fallback hardcodeado y exigir JWT_SECRET vía entorno."
+    },
+    {
+      "id": "SPRING-PROPS-DDL-AUTO",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "BASE_DE_DATOS",
+      "archivo": "backend-sga/src/main/resources/application.properties",
+      "detalle": "hibernate.ddl-auto usa fallback `update` por defecto.",
+      "recomendacion": "Usar `validate` o `none` fuera de desarrollo local (como en application-staging.properties)."
+    },
+    {
+      "id": "SPRING-PROPS-SHOW-SQL",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "LOGGING_DATOS",
+      "archivo": "backend-sga/src/main/resources/application.properties",
+      "detalle": "spring.jpa.show-sql tiene fallback `true` (puede exponer consultas en logs).",
+      "recomendacion": "Establecer `false` por defecto en application.properties."
+    },
+    {
+      "id": "SPRING-PROPS-DB-USESSL",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "CIFRADO_TRANSITO",
+      "archivo": "backend-sga/src/main/resources/application.properties",
+      "detalle": "Cadena JDBC configura `useSSL=false` y `allowPublicKeyRetrieval=true`.",
+      "recomendacion": "Habilitar TLS (`useSSL=true`) en despliegues productivos."
+    },
+    {
+      "id": "CI-MISSING-SCA",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "CI_CD_DEVSECOPS",
+      "archivo": ".github/workflows/docker-publish.yml",
+      "detalle": "El workflow no incluye análisis de dependencias (SCA: OWASP Dependency-Check / npm audit).",
+      "recomendacion": "Incorporar job SCA previo a la publicación de imágenes en GHCR."
+    },
+    {
+      "id": "CI-MISSING-SECRET-SCAN",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "CI_CD_DEVSECOPS",
+      "archivo": ".github/workflows/docker-publish.yml",
+      "detalle": "El workflow no incluye escaneo automático de secretos (Gitleaks / TruffleHog).",
+      "recomendacion": "Añadir paso de detección de secretos en CI."
+    },
+    {
+      "id": "CI-MISSING-CONTAINER-SCAN",
+      "severidad": "ALTA",
+      "estado": "FAIL",
+      "categoria": "CI_CD_DEVSECOPS",
+      "archivo": ".github/workflows/docker-publish.yml",
+      "detalle": "Las imágenes Docker se construyen y publican sin escaneo de vulnerabilidades (Trivy/Grype).",
+      "recomendacion": "Agregar análisis Trivy con bloqueo ante CVEs críticos/altos antes de push."
+    },
+    {
+      "id": "DOCKER-EXPOSED-MYSQL-3306",
+      "severidad": "ALTA",
+      "estado": "FAIL",
+      "categoria": "EXPOSICION_RED",
+      "archivo": "docker-compose.yml",
+      "detalle": "Puerto MySQL `3306:3306` publicado en todas las interfaces (0.0.0.0).",
+      "recomendacion": "Eliminar `ports` en mysql o enlazar únicamente a `127.0.0.1:3306:3306`."
+    },
+    {
+      "id": "DOCKER-EXPOSED-BACKEND-8085",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "EXPOSICION_RED",
+      "archivo": "docker-compose.yml",
+      "detalle": "Puerto backend `8085:8085` expuesto directamente fuera de la red interna Docker.",
+      "recomendacion": "En producción exponer solo a través de reverse proxy TLS o enlazar a `127.0.0.1:8085:8085`."
+    },
+    {
+      "id": "DOCKER-DB-USESSL-FALSE",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "CIFRADO_TRANSITO",
+      "archivo": "docker-compose.yml",
+      "detalle": "DB_URL en docker-compose utiliza `useSSL=false`.",
+      "recomendacion": "Habilitar SSL entre backend y MySQL si la base sale del host local."
+    },
+    {
+      "id": "PKG-APP_SGA-NO-AUDIT-SCRIPT",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "DEPENDENCIAS",
+      "archivo": "app-sga/package.json",
+      "detalle": "package.json no define script de auditoría (`npm audit`).",
+      "recomendacion": "Agregar script de auditoría o ejecutarlo en pipeline CI."
+    },
+    {
+      "id": "PKG-APP_B2B-NO-AUDIT-SCRIPT",
+      "severidad": "BAJA",
+      "estado": "WARN",
+      "categoria": "DEPENDENCIAS",
+      "archivo": "app-b2b/package.json",
+      "detalle": "package.json no define script de auditoría (`npm audit`).",
+      "recomendacion": "Agregar script de auditoría o ejecutarlo en pipeline CI."
+    },
+    {
+      "id": "PKG-APP_B2B-ALLOWSCRIPTS",
+      "severidad": "INFO",
+      "estado": "PASS",
+      "categoria": "SUPPLY_CHAIN",
+      "archivo": "app-b2b/package.json",
+      "detalle": "allowScripts restringido explícitamente a: ['esbuild@0.25.12'].",
+      "recomendacion": "Revisar periódicamente la lista blanca de scripts post-install."
+    },
+    {
+      "id": "FE-APP_SGA-LOCALSTORAGE-JWT",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "GESTION_SESION",
+      "archivo": "app-sga/src/features/auth/stores/authStore.js",
+      "detalle": "El token JWT se almacena en `localStorage` (accesible ante cualquier XSS).",
+      "recomendacion": "Evaluar cookies HttpOnly/Secure/SameSite=Strict o endurecer CSP estricta en Nginx."
+    },
+    {
+      "id": "FE-APP_B2B-LOCALSTORAGE-JWT",
+      "severidad": "MEDIA",
+      "estado": "WARN",
+      "categoria": "GESTION_SESION",
+      "archivo": "app-b2b/src/core/stores/authStore.js",
+      "detalle": "El token JWT se almacena en `localStorage` (accesible ante cualquier XSS).",
+      "recomendacion": "Evaluar cookies HttpOnly/Secure/SameSite=Strict o endurecer CSP estricta en Nginx."
+    }
+  ],
+  "timestamp_utc": "2026-11-29T18:36:31.104278+00:00"
+}

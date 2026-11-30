@@ -34,6 +34,8 @@ services:
       mysql:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-staging}
+      APP_DATA_INITIALIZER_ENABLED: ${APP_DATA_INITIALIZER_ENABLED:-false}
       SERVER_PORT: 8085
       DB_URL: jdbc:mysql://mysql:3306/SGAdb?useSSL=false&serverTimezone=America/Lima&allowPublicKeyRetrieval=true
       DB_USERNAME: ${DB_USERNAME}
@@ -76,18 +78,6 @@ services:
       - sga-backend
     ports:
       - "5174:80"
-
-  app-landing:
-    build:
-      context: ./app-landing
-      args:
-        VITE_SGA_APP_URL: ${SGA_PUBLIC_URL:-http://localhost:5180}
-        VITE_PORTAL_CLIENTE_URL: ${PORTAL_PUBLIC_URL:-http://localhost:5174}
-    image: transaduanas/app-landing:latest
-    container_name: sga-landing
-    restart: unless-stopped
-    ports:
-      - "5173:80"
 
 volumes:
   sga-mysql-data:

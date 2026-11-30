@@ -38,12 +38,6 @@ jobs:
             file: ./app-b2b/Dockerfile
             build-args: |
               VITE_API_URL=/api/v1
-          - image: app-landing
-            context: ./app-landing
-            file: ./app-landing/Dockerfile
-            build-args: |
-              VITE_SGA_APP_URL=${{ vars.SGA_PUBLIC_URL || 'http://localhost:5180' }}
-              VITE_PORTAL_CLIENTE_URL=${{ vars.PORTAL_PUBLIC_URL || 'http://localhost:5174' }}
 
     steps:
       - name: Checkout del repositorio

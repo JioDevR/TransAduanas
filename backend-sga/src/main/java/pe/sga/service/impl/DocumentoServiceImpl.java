@@ -18,6 +18,7 @@ import pe.sga.entity.Usuario;
 import pe.sga.entity.enums.CategoriaDocumento;
 import pe.sga.entity.enums.EntidadDocumento;
 import pe.sga.entity.enums.RolUsuario;
+import pe.sga.exception.BadRequestException;
 import pe.sga.exception.ResourceNotFoundException;
 import pe.sga.repository.ClienteRepository;
 import pe.sga.repository.CotizacionPagoRepository;
@@ -30,16 +31,46 @@ import pe.sga.service.IAuditoriaService;
 import pe.sga.service.IDocumentoService;
 import pe.sga.service.IStorageService;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class DocumentoServiceImpl implements IDocumentoService {
+
+    private static final Map<String, String> EXTENSIONES_MIME_PERMITIDAS = Map.ofEntries(
+            Map.entry("pdf", "application/pdf"),
+            Map.entry("png", "image/png"),
+            Map.entry("jpg", "image/jpeg"),
+            Map.entry("jpeg", "image/jpeg"),
+            Map.entry("webp", "image/webp"),
+            Map.entry("doc", "application/msword"),
+            Map.entry("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            Map.entry("xls", "application/vnd.ms-excel"),
+            Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            Map.entry("csv", "text/csv"),
+            Map.entry("txt", "text/plain")
+    );
+
+    private static final Set<String> EXTENSIONES_PELIGROSAS = Set.of(
+            "html", "htm", "xhtml", "svg", "xml", "js", "mjs", "cjs", "ts",
+            "exe", "bat", "cmd", "sh", "bash", "ps1", "vbs", "msi", "dll",
+            "jar", "php", "jsp", "asp", "aspx", "py", "rb", "pl", "cgi"
+    );
+
+    private static final Set<String> EXTENSIONES_TEXTO_PLANO = Set.of("csv", "txt");
+
+    private record ValidatedFile(String originalFilename, String extension, String mimeType) {}
 
     private final IDocumentoAdjuntoRepository documentoRepository;
     private final IStorageService storageService;
@@ -115,28 +146,23 @@ public class DocumentoServiceImpl implements IDocumentoService {
         }
 
         List<DocumentoResponseDTO> resultados = new ArrayList<>();
+        if (files == null || files.isEmpty()) {
+            return resultados;
+        }
         String subpath = resolverSubdirectorio(entidadTipo, cotizacion, expediente, cliente, categoria, descripcion);
 
         for (MultipartFile file : files) {
             if (file == null || file.isEmpty()) continue;
 
+            ValidatedFile validated = validarArchivoSeguro(file);
             String storedRelativePath = storageService.store(file, subpath);
             String storedFilename = Paths.get(storedRelativePath).getFileName().toString();
-            String originalFilename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "documento");
-
-            String extension = "";
-            int dotIndex = originalFilename.lastIndexOf('.');
-            if (dotIndex > 0) {
-                extension = originalFilename.substring(dotIndex + 1).toLowerCase();
-            }
-
-            String mimeType = file.getContentType() != null ? file.getContentType() : "application/octet-stream";
 
             DocumentoAdjunto doc = DocumentoAdjunto.builder()
-                    .nombreOriginal(originalFilename)
+                    .nombreOriginal(validated.originalFilename())
                     .nombreAlmacenado(storedFilename)
-                    .formatoMime(mimeType)
-                    .extension(extension)
+                    .formatoMime(validated.mimeType())
+                    .extension(validated.extension())
                     .tamanoBytes(file.getSize())
                     .rutaAlmacenamiento(storedRelativePath)
                     .categoria(categoria != null ? categoria : CategoriaDocumento.GENERAL)
@@ -467,5 +493,68 @@ public class DocumentoServiceImpl implements IDocumentoService {
     private String sanitizarNombreDirectorio(String input) {
         if (input == null) return "general";
         return input.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    /**
+     * Valida nombre, extensión permitida, ausencia de doble extensión peligrosa y cabecera segura,
+     * normalizando el MIME type a partir de la extensión validada.
+     */
+    private ValidatedFile validarArchivoSeguro(MultipartFile file) {
+        String rawFilename = file.getOriginalFilename();
+        if (rawFilename == null || rawFilename.isBlank()) {
+            throw new BadRequestException("El archivo debe tener un nombre válido con extensión permitida");
+        }
+        String cleanedPath = StringUtils.cleanPath(rawFilename);
+        if (cleanedPath.contains("..") || cleanedPath.indexOf('\0') >= 0) {
+            throw new BadRequestException("Nombre de archivo inválido: " + cleanedPath);
+        }
+        String originalFilename = StringUtils.getFilename(cleanedPath);
+        if (originalFilename == null || originalFilename.isBlank()) {
+            throw new BadRequestException("Nombre de archivo inválido");
+        }
+
+        int dotIndex = originalFilename.lastIndexOf('.');
+        if (dotIndex <= 0 || dotIndex == originalFilename.length() - 1) {
+            throw new BadRequestException("El archivo '" + originalFilename + "' debe tener una extensión permitida");
+        }
+
+        String extension = originalFilename.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
+        String mimeSeguro = EXTENSIONES_MIME_PERMITIDAS.get(extension);
+        if (mimeSeguro == null) {
+            throw new BadRequestException("Extensión de archivo no permitida: ." + extension);
+        }
+
+        String baseName = originalFilename.substring(0, dotIndex);
+        for (String segment : baseName.split("\\.")) {
+            String normalizedSegment = segment.trim().toLowerCase(Locale.ROOT);
+            if (!normalizedSegment.isEmpty() && EXTENSIONES_PELIGROSAS.contains(normalizedSegment)) {
+                throw new BadRequestException("Nombre de archivo con doble extensión no permitida: " + originalFilename);
+            }
+        }
+
+        if (!EXTENSIONES_TEXTO_PLANO.contains(extension)) {
+            validarSinCabeceraActiva(file, originalFilename);
+        }
+
+        return new ValidatedFile(originalFilename, extension, mimeSeguro);
+    }
+
+    private void validarSinCabeceraActiva(MultipartFile file, String originalFilename) {
+        try (InputStream in = file.getInputStream()) {
+            byte[] buffer = in.readNBytes(256);
+            String prefix = new String(buffer, StandardCharsets.UTF_8)
+                    .replace("\uFEFF", "")
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+            if (prefix.startsWith("<html")
+                    || prefix.startsWith("<!doctype")
+                    || prefix.startsWith("<script")
+                    || prefix.startsWith("<svg")
+                    || prefix.startsWith("<?xml")) {
+                throw new BadRequestException("El contenido del archivo '" + originalFilename + "' no corresponde a un formato documental seguro");
+            }
+        } catch (IOException e) {
+            throw new BadRequestException("No se pudo leer el contenido del archivo '" + originalFilename + "'");
+        }
     }
 }

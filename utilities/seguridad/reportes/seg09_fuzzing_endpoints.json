@@ -1,0 +1,41 @@
+{
+  "script": "seg09_fuzzing_endpoints.py",
+  "target": "http://localhost:8085",
+  "ffuf": {
+    "ejecutado": false
+  },
+  "resumen": {
+    "PASS": 0,
+    "FAIL": 0,
+    "WARN": 0,
+    "SKIP": 5
+  },
+  "resultados": [
+    {
+      "id": "SEG09-BACKEND-CONN",
+      "estado": "SKIP",
+      "detalle": "Backend no disponible en http://localhost:8085; fuzzing omitido."
+    },
+    {
+      "id": "PATH-BACKEND-CONN",
+      "estado": "SKIP",
+      "detalle": "Servicio BACKEND no disponible en http://localhost:8085."
+    },
+    {
+      "id": "PATH-SGA_FRONTEND-CONN",
+      "estado": "SKIP",
+      "detalle": "Servicio SGA_FRONTEND no disponible en http://localhost:5180."
+    },
+    {
+      "id": "PATH-B2B_FRONTEND-CONN",
+      "estado": "SKIP",
+      "detalle": "Servicio B2B_FRONTEND no disponible en http://localhost:5174."
+    },
+    {
+      "id": "PATH-LANDING-CONN",
+      "estado": "SKIP",
+      "detalle": "Servicio LANDING no disponible en http://localhost:5173."
+    }
+  ],
+  "timestamp_utc": "2026-11-28T21:57:05.292991+00:00"
+}

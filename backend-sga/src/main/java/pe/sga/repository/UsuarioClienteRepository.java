@@ -24,10 +24,10 @@ public interface UsuarioClienteRepository extends JpaRepository<UsuarioCliente, 
 
     List<UsuarioCliente> findByCliente_NumeroDocumento(String ruc);
 
-    Optional<UsuarioCliente> findByCliente_CorreoContacto(String correoContacto);
+    List<UsuarioCliente> findAllByCliente_CorreoContacto(String correoContacto);
 
-    default Optional<UsuarioCliente> findByCorreoElectronico(String correoElectronico) {
-        return findByCliente_CorreoContacto(correoElectronico);
+    default List<UsuarioCliente> findByCorreoElectronico(String correoElectronico) {
+        return findAllByCliente_CorreoContacto(correoElectronico);
     }
 
     boolean existsByUsername(String username);

@@ -145,7 +145,7 @@
         <div class="sga-card-meta-grid">
           <div class="sga-meta-item full-span">
             <span class="sga-meta-label">APLICACIONES INTEGRADAS</span>
-            <span class="sga-meta-val">Intranet SGA · Portal B2B Clientes · Landing Corporativa</span>
+            <span class="sga-meta-val">Intranet SGA · Portal B2B Clientes</span>
           </div>
           <div class="sga-meta-item full-span">
             <span class="sga-meta-label">MÓDULOS OPERATIVOS</span>

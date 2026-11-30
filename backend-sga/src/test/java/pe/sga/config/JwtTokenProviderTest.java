@@ -2,148 +2,156 @@ package pe.sga.config;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import pe.sga.entity.Cliente;
 import pe.sga.entity.Usuario;
 import pe.sga.entity.UsuarioCliente;
 import pe.sga.entity.enums.RolUsuario;
 
-import static org.junit.jupiter.api.Assertions.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 
-@DisplayName("Pruebas Unitarias - JwtTokenProvider")
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 @Tag("unitaria")
+@DisplayName("Pruebas unitarias de JwtTokenProvider")
 class JwtTokenProviderTest {
+
+    private static final String SECRET_256_BITS = "clave-secreta-super-segura-sga-transaduanas-2026-jwt";
+    private static final long EXPIRATION_MS = 3_600_000L;
 
     private JwtTokenProvider jwtTokenProvider;
 
     @BeforeEach
     void setUp() {
         jwtTokenProvider = new JwtTokenProvider();
-        ReflectionTestUtils.setField(jwtTokenProvider, "jwtSecret", "QA_UNIT_SECRET_KEY_2026_SUPER_SEGURA_32_BYTES_MIN");
-        ReflectionTestUtils.setField(jwtTokenProvider, "jwtExpirationMs", 3600000L);
+        ReflectionTestUtils.setField(jwtTokenProvider, "jwtSecret", SECRET_256_BITS);
+        ReflectionTestUtils.setField(jwtTokenProvider, "jwtExpirationMs", EXPIRATION_MS);
     }
 
     @Test
-    @DisplayName("Normal: genera y valida token para personal interno con claims esperados")
-    void generateToken_usuarioInternoValido_retornaClaimsCorrectos() {
+    @DisplayName("Debe generar un token JWT válido con los claims del personal interno")
+    void debeGenerarTokenParaPersonalInterno() {
         Usuario usuario = Usuario.builder()
-                .idUsuario(7)
+                .idUsuario(10)
                 .username("jgarcia")
                 .rol(RolUsuario.AGENTE_ADUANERO)
-                .correoInstitucional("jgarcia@transaduanas.pe")
+                .correoInstitucional("jgarcia@sga.pe")
                 .build();
 
         String token = jwtTokenProvider.generateToken(usuario);
 
-        assertNotNull(token);
-        assertTrue(jwtTokenProvider.validateToken(token));
-        assertEquals("jgarcia", jwtTokenProvider.getUsernameFromToken(token));
+        assertThat(token).isNotBlank();
+        assertThat(jwtTokenProvider.validateToken(token)).isTrue();
+        assertThat(jwtTokenProvider.getUsernameFromToken(token)).isEqualTo("jgarcia");
 
         Claims claims = jwtTokenProvider.getClaimsFromToken(token);
-        assertEquals("PERSONAL_INTERNO", claims.get("tipoUsuario", String.class));
-        assertEquals(7, claims.get("idUsuario", Integer.class));
-        assertEquals("AGENTE_ADUANERO", claims.get("rol", String.class));
-        assertEquals("jgarcia@transaduanas.pe", claims.get("correo", String.class));
+        assertThat(claims.getSubject()).isEqualTo("jgarcia");
+        assertThat(claims.get("tipoUsuario", String.class)).isEqualTo("PERSONAL_INTERNO");
+        assertThat(claims.get("idUsuario", Integer.class)).isEqualTo(10);
+        assertThat(claims.get("rol", String.class)).isEqualTo("AGENTE_ADUANERO");
+        assertThat(claims.get("correo", String.class)).isEqualTo("jgarcia@sga.pe");
+        assertThat(claims.getIssuedAt()).isNotNull();
+        assertThat(claims.getExpiration()).isAfter(claims.getIssuedAt());
     }
 
     @Test
-    @DisplayName("Normal: genera y valida token para cliente del portal B2B")
-    void generateTokenForPortal_usuarioClienteValido_retornaClaimsB2B() {
+    @DisplayName("Debe generar un token JWT válido con los claims del cliente del portal B2B")
+    void debeGenerarTokenParaClientePortal() {
         Cliente cliente = Cliente.builder()
-                .idCliente(15)
-                .numeroDocumento("20601234567")
-                .razonSocial("Importaciones Andes SAC")
-                .correoContacto("ops@andes.pe")
+                .idCliente(25)
+                .numeroDocumento("20370146994")
+                .razonSocial("Camposol S.A.")
+                .correoContacto("import.export@camposol.com.pe")
                 .build();
 
-        UsuarioCliente uc = UsuarioCliente.builder()
-                .idUsuarioCliente(33)
-                .username("portal_andes")
+        UsuarioCliente usuarioCliente = UsuarioCliente.builder()
+                .idUsuarioCliente(77)
+                .username("20370146994")
                 .cliente(cliente)
                 .build();
 
-        String token = jwtTokenProvider.generateTokenForPortal(uc);
+        String token = jwtTokenProvider.generateTokenForPortal(usuarioCliente);
 
-        assertTrue(jwtTokenProvider.validateToken(token));
-        assertEquals("portal_andes", jwtTokenProvider.getUsernameFromToken(token));
+        assertThat(token).isNotBlank();
+        assertThat(jwtTokenProvider.validateToken(token)).isTrue();
+        assertThat(jwtTokenProvider.getUsernameFromToken(token)).isEqualTo("20370146994");
 
         Claims claims = jwtTokenProvider.getClaimsFromToken(token);
-        assertEquals("CLIENTE_PORTAL", claims.get("tipoUsuario", String.class));
-        assertEquals(33, claims.get("idUsuarioCliente", Integer.class));
-        assertEquals(15, claims.get("idCliente", Integer.class));
-        assertEquals("20601234567", claims.get("ruc", String.class));
-        assertEquals("Importaciones Andes SAC", claims.get("razonSocial", String.class));
+        assertThat(claims.getSubject()).isEqualTo("20370146994");
+        assertThat(claims.get("tipoUsuario", String.class)).isEqualTo("CLIENTE_PORTAL");
+        assertThat(claims.get("idUsuarioCliente", Integer.class)).isEqualTo(77);
+        assertThat(claims.get("idCliente", Integer.class)).isEqualTo(25);
+        assertThat(claims.get("ruc", String.class)).isEqualTo("20370146994");
+        assertThat(claims.get("razonSocial", String.class)).isEqualTo("Camposol S.A.");
+        assertThat(claims.get("correo", String.class)).isEqualTo("import.export@camposol.com.pe");
     }
 
     @Test
-    @DisplayName("Límite: secret menor a 32 bytes aplica padding seguro sin lanzar error")
-    void generateToken_secretCorto_aplicaPaddingYValidaCorrectamente() {
-        JwtTokenProvider shortSecretProvider = new JwtTokenProvider();
-        ReflectionTestUtils.setField(shortSecretProvider, "jwtSecret", "clave_corta_123");
-        ReflectionTestUtils.setField(shortSecretProvider, "jwtExpirationMs", 60000L);
-
+    @DisplayName("Debe completar con padding a 256 bits cuando el secreto configurado es corto")
+    void debeSoportarSecretoMenorDe256Bits() {
+        ReflectionTestUtils.setField(jwtTokenProvider, "jwtSecret", "secreto-corto");
         Usuario usuario = Usuario.builder()
                 .idUsuario(1)
                 .username("admin")
                 .rol(RolUsuario.ADMINISTRADOR_TI)
-                .correoInstitucional("admin@transaduanas.pe")
+                .correoInstitucional("admin@sga.pe")
                 .build();
 
-        String token = shortSecretProvider.generateToken(usuario);
+        String token = jwtTokenProvider.generateToken(usuario);
 
-        assertTrue(shortSecretProvider.validateToken(token));
-        assertEquals("admin", shortSecretProvider.getUsernameFromToken(token));
+        assertThat(jwtTokenProvider.validateToken(token)).isTrue();
+        assertThat(jwtTokenProvider.getUsernameFromToken(token)).isEqualTo("admin");
     }
 
     @Test
-    @DisplayName("Límite: token expirado (expiración negativa) retorna false en validateToken y lanza ExpiredJwtException al leer claims")
-    void validateToken_tokenExpirado_retornaFalse() {
-        ReflectionTestUtils.setField(jwtTokenProvider, "jwtExpirationMs", -1000L);
+    @DisplayName("Debe retornar false cuando el token es nulo, vacío o malformado")
+    void debeRechazarTokensNulosVaciosOMalformados() {
+        assertThat(jwtTokenProvider.validateToken(null)).isFalse();
+        assertThat(jwtTokenProvider.validateToken("")).isFalse();
+        assertThat(jwtTokenProvider.validateToken("   ")).isFalse();
+        assertThat(jwtTokenProvider.validateToken("no.es.un.jwt")).isFalse();
+    }
 
+    @Test
+    @DisplayName("Debe retornar false cuando el token está firmado con otra clave")
+    void debeRechazarTokenConFirmaInvalida() {
+        String otraClave = "otra-clave-completamente-distinta-de-mas-de-32-bytes";
+        String tokenAjeno = Jwts.builder()
+                .subject("usuario")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000L))
+                .signWith(Keys.hmacShaKeyFor(otraClave.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThat(jwtTokenProvider.validateToken(tokenAjeno)).isFalse();
+        assertThatThrownBy(() -> jwtTokenProvider.getClaimsFromToken(tokenAjeno))
+                .isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    @DisplayName("Debe retornar false y lanzar ExpiredJwtException cuando el token ha expirado")
+    void debeRechazarTokenExpirado() {
+        ReflectionTestUtils.setField(jwtTokenProvider, "jwtExpirationMs", -5_000L);
         Usuario usuario = Usuario.builder()
                 .idUsuario(2)
                 .username("expirado")
                 .rol(RolUsuario.CONTADOR)
-                .correoInstitucional("exp@transaduanas.pe")
+                .correoInstitucional("contador@sga.pe")
                 .build();
 
-        String expiredToken = jwtTokenProvider.generateToken(usuario);
+        String tokenExpirado = jwtTokenProvider.generateToken(usuario);
 
-        assertFalse(jwtTokenProvider.validateToken(expiredToken));
-        assertThrows(ExpiredJwtException.class, () -> jwtTokenProvider.getClaimsFromToken(expiredToken));
-    }
-
-    @Test
-    @DisplayName("Nulo / Vacío: validateToken retorna false ante null o cadena vacía")
-    void validateToken_nuloOVacio_retornaFalse() {
-        assertFalse(jwtTokenProvider.validateToken(null));
-        assertFalse(jwtTokenProvider.validateToken(""));
-        assertFalse(jwtTokenProvider.validateToken("   "));
-    }
-
-    @Test
-    @DisplayName("Excepción: token malformado o firmado con otra clave es rechazado")
-    void validateToken_malformadoOFirmaInvalida_retornaFalse() {
-        assertFalse(jwtTokenProvider.validateToken("esto.no.es.un.jwt"));
-        assertThrows(MalformedJwtException.class, () -> jwtTokenProvider.getUsernameFromToken("token-invalido"));
-
-        JwtTokenProvider otroProvider = new JwtTokenProvider();
-        ReflectionTestUtils.setField(otroProvider, "jwtSecret", "OTRA_CLAVE_DISTINTA_PARA_PROBAR_FIRMA_INVALIDA_2026");
-        ReflectionTestUtils.setField(otroProvider, "jwtExpirationMs", 60000L);
-
-        Usuario usuario = Usuario.builder()
-                .idUsuario(9)
-                .username("otro")
-                .rol(RolUsuario.AGENTE_COMERCIAL)
-                .correoInstitucional("otro@transaduanas.pe")
-                .build();
-
-        String tokenOtraFirma = otroProvider.generateToken(usuario);
-        assertFalse(jwtTokenProvider.validateToken(tokenOtraFirma));
+        assertThat(jwtTokenProvider.validateToken(tokenExpirado)).isFalse();
+        assertThatThrownBy(() -> jwtTokenProvider.getUsernameFromToken(tokenExpirado))
+                .isInstanceOf(ExpiredJwtException.class);
     }
 }

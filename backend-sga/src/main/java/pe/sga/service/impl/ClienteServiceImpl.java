@@ -107,9 +107,12 @@ public class ClienteServiceImpl implements IClienteService {
             throw new BadRequestException("Ya existe un cliente registrado con el número de documento: " + dto.getNumeroDocumento());
         }
 
-        String estadoInicial = dto.getEstadoCliente() != null && !dto.getEstadoCliente().isBlank()
-                ? dto.getEstadoCliente().trim().toUpperCase()
-                : "PROSPECTO";
+        String estadoInicial;
+        if (dto.getEstadoCliente() != null && !dto.getEstadoCliente().isBlank()) {
+            estadoInicial = dto.getEstadoCliente().trim().toUpperCase();
+        } else {
+            estadoInicial = Boolean.FALSE.equals(dto.getEsProspecto()) ? "CLIENTE" : "PROSPECTO";
+        }
 
         Cliente cliente = Cliente.builder()
                 .tipoDocumento(dto.getTipoDocumento() != null ? dto.getTipoDocumento().toUpperCase() : "RUC")

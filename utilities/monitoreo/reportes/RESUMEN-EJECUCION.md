@@ -1,7 +1,7 @@
 # Resumen de Ejecución — Pruebas de Monitoreo TransAduanas
 
 - **Modo:** `estatico`
-- **Fecha (UTC-5):** `2026-11-28T21:18:36-05:00`
+- **Fecha (UTC-5):** `2026-11-30T00:36:27-05:00`
 - **Backend activo:** `No / Offline`
 
 | ID | Script | Estado | Duración | PASS | WARN | FAIL | SKIP |
